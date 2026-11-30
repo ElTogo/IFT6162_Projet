@@ -1,0 +1,3 @@
+controller,seed,steps,sample_period_minutes,transformer_overload_kwh,overload_steps,departures,mean_departure_satisfaction,departure_target_met_pct,total_departure_shortfall_kwh,net_energy_cost_eur,energy_charged_kwh,energy_discharged_kwh,total_reward,battery_degradation
+afap,42,112,15,0.0,0,6,0.9999420289855072,83.33333333333334,0.020000000000003126,21.182372094852187,105.9789880981487,0,-21.20962787148455,0.0002674666388548187
+afap,43,112,15,5.3038447754472,2,8,1.0,100,0.0,23.483005850587645,114.26729921926743,0,-23.519325794397623,0.00033794385042163676

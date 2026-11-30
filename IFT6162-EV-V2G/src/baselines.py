@@ -24,7 +24,7 @@ def run_afap(seed, output):
     transformer, = env.transformers
     dt = env.timescale / 60
     episode = {"controller": "afap", "seed": seed}
-    rows, scores = [], []
+    rows, scores, shortfalls = [], [], []
 
     for step in range(env.simulation_length):
         # SoC is captured before applying the action, in the same port order.
@@ -43,18 +43,29 @@ def run_afap(seed, output):
         departures = []
         for ev in env.departing_evs:
             score = float(ev.get_user_satisfaction())
+            shortfall = float(max(0, ev.desired_capacity - ev.current_capacity))
             scores.append(score)
-            departures.append([int(ev.location), int(ev.time_of_arrival), score])
+            shortfalls.append(shortfall)
+            departures.append(dict(
+                station=int(ev.location), arrival_step=int(ev.time_of_arrival),
+                satisfaction=score, shortfall_kwh=shortfall,
+            ))
 
         power = transformer.current_power
         limit = transformer.max_power[step]
-        price = -env.charge_prices[0, step]
+        # One port per station and a shared tariff in the parking-lot config.
+        station_powers = [station.current_power_output for station in env.charging_stations]
+        imported = sum(max(0, power) for power in station_powers) * dt
+        exported = sum(max(0, -power) for power in station_powers) * dt
+        buy = -env.charge_prices[0, step]
+        sell = env.discharge_prices[0, step]
         ev_power = env.current_power_usage[step]
         rows.append(dict(
             episode, step=step, actions=json.dumps(requested_action),
             ev_soc=json.dumps(soc), p_grid_kw=power, p_limit_kw=limit,
-            price_eur_per_kwh=price, ev_power_kw=ev_power,
-            net_energy_cost_eur=price * ev_power * dt, reward=reward,
+            buy_price_eur_per_kwh=buy, sell_price_eur_per_kwh=sell, ev_power_kw=ev_power,
+            ev_import_kwh=imported, ev_export_kwh=exported,
+            net_energy_cost_eur=buy * imported - sell * exported, reward=reward,
             overload_kwh=max(0, power - limit) * dt,
             departures=json.dumps(departures), evs_parked=env.current_evs_parked,
             terminated=terminated, truncated=truncated, runtime_s=runtime,
@@ -72,8 +83,10 @@ def run_afap(seed, output):
         overload_steps=sum(row["overload_kwh"] > 0 for row in rows),
         departures=len(scores), mean_departure_satisfaction=mean(scores) if scores else None,
         departure_target_met_pct=100 * mean(score == 1 for score in scores) if scores else None,
+        total_departure_shortfall_kwh=sum(shortfalls),
         net_energy_cost_eur=-stats["total_profits"],
         energy_charged_kwh=stats["total_energy_charged"],
+        energy_discharged_kwh=stats["total_energy_discharged"],
         total_reward=stats["total_reward"], battery_degradation=stats["battery_degradation"],
     )
 

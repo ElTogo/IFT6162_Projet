@@ -49,6 +49,7 @@ def main():
         f"Sample period: {env.timescale} minutes",
         f"Configured episode length: {env.simulation_length} steps",
         "Observation function: V2G_profit_max_loads",
+        "Observation scope: smoke test only; includes future simulator prices",
         f"Reset observation shape: {observation.shape}",
         f"Action shape: {action.shape}",
         f"Action range: [{env.action_space.low.min()}, {env.action_space.high.max()}]",

@@ -20,7 +20,7 @@ Used a temporary copy of `configs/parking_lot.yaml` with two bidirectional charg
 | Normalized action | `[0.0, -0.06513851]`, accepted by EV2Gym |
 | SciPy/HiGHS probe | A standalone one-EV, four-interval signed-power LP solved optimally in 3.83 ms. |
 
-These are single cold measurements. The reference test covers a tiny eMPC solve and leaves OCMF and full-size solver performance unmeasured. To reproduce the import setup, run Python in `IFT6162` and place the temporary reference checkout first on `sys.path`. This lets OCMF's `from mpc import MPC` resolve to the upstream base instead of the project's `src/mpc.py`.
+These are compatibility checks using single cold measurements. The eMPC and HiGHS timings come from different problems and cannot establish a speedup or predict full-size performance. OCMF performance remains unmeasured. To reproduce the import setup, run Python in `IFT6162` and place the temporary reference checkout first on `sys.path`. This lets OCMF's `from mpc import MPC` resolve to the upstream base instead of the project's `src/mpc.py`.
 
 ## Information at decision time
 
@@ -41,7 +41,7 @@ Source traces: [upstream eMPC](https://github.com/CesarDiazLondono/MPC-G2V-V2G/b
 
 ## Teacher to implement in A-T1
 
-Use `scipy.optimize.linprog(method="highs")`. Replan for 10 steps (2.5 hours) and send only the first action. Give the solver and the learned policy the same decision-time inputs. Build those inputs explicitly because the A-M1 state function slices future simulator prices. [SciPy 1.13.1 HiGHS documentation](https://docs.scipy.org/doc/scipy-1.13.1/reference/optimize.linprog-highs.html)
+Use `scipy.optimize.linprog(method="highs")`. Replan for 10 steps (2.5 hours) and send only the first action. Give the solver and the learned policy the same explicit decision-time inputs. The A-M1 smoke-test state slices future simulator prices and subtracts already negative PV. Use a current or published tariff and compute net non-EV load as inflexible load plus signed PV. [SciPy 1.13.1 HiGHS documentation](https://docs.scipy.org/doc/scipy-1.13.1/reference/optimize.linprog-highs.html)
 
 1. Use one signed power variable per connected EV and interval. Zero power after its declared departure and for empty ports. Convert the first power to EV2Gym's normalized action using the charger rating for that direction.
 2. Use linear battery energy updates `E_next = E + P × 0.25 h` with unit efficiency, fixed EV/charger power bounds and battery energy bounds. Bound aggregate grid power using predicted net non-EV load and the transformer limits.

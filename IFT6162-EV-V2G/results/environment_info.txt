@@ -11,6 +11,7 @@ V2G enabled: True
 Sample period: 15 minutes
 Configured episode length: 112 steps
 Observation function: V2G_profit_max_loads
+Observation scope: smoke test only; includes future simulator prices
 Reset observation shape: (82,)
 Action shape: (10,)
 Action range: [-1.0, 1.0]

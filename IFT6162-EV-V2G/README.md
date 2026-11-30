@@ -7,6 +7,11 @@ The smoke test runs one seeded parking-lot episode with EV2Gym's built-in
 charger receives zero at each step, so the episode tests the simulator loop
 without requesting charging or discharging.
 
+The 82-value observation is for the smoke test only. It includes future
+simulator prices and subtracts an already negative PV value. AFAP reads
+neither feature. Use decision-time prices and add EV2Gym's signed PV to
+the load for net-load calculations.
+
 Run these commands from this project folder. The install uses the sibling
 `EV2Gym` checkout at commit `55ef368c25a58476a9eeaed5111f112a63a38ca8`
 and assumes the `IFT6162` Conda environment has Python 3.12 and pip.
@@ -39,18 +44,20 @@ its limit.
 
 Each CSV in `results/trajectories/` has one row per zero-based `step`.
 `actions` records the requested action and `ev_soc` records pre-action SoC.
-Both are JSON lists in port order. SoC is a
-fraction, with `null` for an empty port. Each entry in `departures` contains
-the station index, arrival step, and EV2Gym satisfaction score. A score of
-1 means that EV2Gym counted the requested target as met, using its
-0.001 kWh tolerance.
+Both are JSON lists in port order. SoC is a fraction, with `null` for an
+empty port. The JSON list in `departures` records `station`,
+`arrival_step`, `satisfaction`, and `shortfall_kwh` for each departing EV.
+A satisfaction of 1 means EV2Gym counted the target as met, using its
+0.001 kWh tolerance. Shortfall records the actual positive energy gap.
 
 `p_grid_kw` includes EVs, inflexible load, and PV. `p_limit_kw` is the
 transformer's active upper limit for the interval. The summary adds
-`max(0, p_grid_kw - p_limit_kw) × 0.25 h` across steps. The charging price
-is in EUR/kWh. Energy cost covers EV charging, with EV2Gym's signed profit
-negated in the summary. Controller timing in `runtime_s` excludes the
-simulator step and varies across runs.
+`max(0, p_grid_kw - p_limit_kw) × 0.25 h` across steps. The trajectory
+records gross EV imports and exports and applies the buy and sell tariffs
+in EUR/kWh. The summary reports the same net cost from EV2Gym's signed
+profit. Controller timing in `runtime_s` excludes the simulator step and
+varies across runs.
 
 `results/metrics_afap.csv` has one row per seed, including overload, mean
-departure satisfaction, percent of targets met, and EV2Gym episode totals.
+departure satisfaction, percent of targets met, total departure shortfall,
+and EV2Gym episode totals.
