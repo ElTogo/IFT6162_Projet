@@ -1,0 +1,11 @@
+# EV2Gym still imports pkg_resources.
+setuptools==80.9.0
+numpy==1.26.4
+pandas==2.2.3
+python-dateutil==2.9.0.post0
+pandapower==2.14.11
+numba==0.61.2
+psutil==7.2.2
+multicopula==0.0.2
+gymnasium==1.4.0
+../EV2Gym
