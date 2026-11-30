@@ -3,8 +3,10 @@
 import csv
 import os
 import platform
+from datetime import timedelta, timezone
 from importlib.metadata import version
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import ev2gym
 import numpy as np
@@ -27,6 +29,27 @@ def make_environment(seed):
         state_function=V2G_profit_max_loads,
         reward_function=profit_maximization,
     )
+
+
+def apply_hydro_demand(env):
+    """Replace the background load shape after reset, preserving its mean."""
+    path = PROJECT / "data" / "hydro_quebec_demand.csv"
+    with path.open(newline="", encoding="utf-8") as file:
+        hourly = {row["date"]: float(row["moyenne_mw"]) for row in csv.DictReader(file)}
+
+    start = env.sim_date.replace(tzinfo=ZoneInfo("America/Toronto")).astimezone(timezone.utc)
+    demand = []
+    for step in range(env.simulation_length):
+        interval = start + timedelta(minutes=env.timescale * step)
+        # The archive timestamps each hourly average at the end of its hour.
+        end = interval.replace(minute=0) + timedelta(hours=1)
+        demand.append(hourly[end.isoformat()])
+
+    transformer, = env.transformers
+    demand = np.array(demand)
+    mean_kw = transformer.inflexible_load[:env.simulation_length].mean()
+    transformer.inflexible_load = mean_kw * demand / demand.mean()
+    transformer.inflexible_load_forecast.fill(mean_kw)
 
 
 def main():

@@ -61,3 +61,22 @@ varies across runs.
 `results/metrics_afap.csv` has one row per seed, including overload, mean
 departure satisfaction, percent of targets met, total departure shortfall,
 and EV2Gym episode totals.
+
+## B-M2 dummy policy training
+
+Run from the project folder in the `IFT6162` environment. The first
+command installs the CPU build of PyTorch if needed.
+
+```powershell
+conda run -n IFT6162 python -s -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1
+conda run -n IFT6162 python -s src/train.py
+```
+
+Dummy mode uses synthetic, schema-shaped training pairs. It writes
+`models/dummy_policy.pt` and `results/dummy_training_log.csv`, then reloads
+the checkpoint and checks a predicted action. The model stores the
+training-set normalization with its weights.
+
+Once MPC labels exist, pass `--train data/train.npz --validation
+data/validation.npz`. Each NPZ needs `obs`, `action_mpc`, and one
+`episode_id` per row. The loader rejects episode IDs shared across splits.
