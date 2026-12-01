@@ -1,0 +1,86 @@
+{
+  "seed": 42,
+  "max_epochs": 100,
+  "patience": 12,
+  "optimizer": "Adam",
+  "loss": "MSE",
+  "learning_rate": 0.001,
+  "batch_size": 256,
+  "hidden_layers": [
+    128,
+    128
+  ],
+  "hidden_activation": "ReLU",
+  "output_activation": "Tanh",
+  "observation_size": 202,
+  "action_size": 10,
+  "horizon_steps": 96,
+  "device": "cpu",
+  "torch_version": "2.9.1+cpu",
+  "manifest": {
+    "path": "C:\\Users\\aaaa\\OneDrive\\Ecole\\2026-3\\IFT6162\\IFT6162_Projet\\IFT6162-EV-V2G\\data\\manifest.md",
+    "sha256": "34b7b16dda343be553619ec84011a6194ce92df1e91c21ab9b18afc217eca4f5"
+  },
+  "feature_schema_sha256": "3183296c28c8bb3c4520a7a641928ec121c637152f1ba132f62e45404eaaadb7",
+  "train": {
+    "path": "data\\train\\mpc.npz",
+    "sha256": "63418593d4ee201af1f8027b460c07af3f0ccc8c5ef0506ec0d8c7e83907aa90",
+    "rows": 1904,
+    "episode_ids": [
+      "hydro_quebec_100",
+      "hydro_quebec_101",
+      "hydro_quebec_102",
+      "hydro_quebec_103",
+      "hydro_quebec_104",
+      "hydro_quebec_105",
+      "hydro_quebec_106",
+      "hydro_quebec_107",
+      "hydro_quebec_108",
+      "hydro_quebec_109",
+      "hydro_quebec_110",
+      "hydro_quebec_111",
+      "hydro_quebec_112",
+      "hydro_quebec_113",
+      "hydro_quebec_114",
+      "hydro_quebec_115",
+      "hydro_quebec_116"
+    ],
+    "seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116
+    ]
+  },
+  "validation": {
+    "path": "data\\val\\mpc.npz",
+    "sha256": "d785de6f59c72eb00ec373cfc0ecfdefa4e6bf0359d4c0856b7bc162fcb66a64",
+    "rows": 336,
+    "episode_ids": [
+      "hydro_quebec_117",
+      "hydro_quebec_118",
+      "hydro_quebec_119"
+    ],
+    "seeds": [
+      117,
+      118,
+      119
+    ]
+  },
+  "epochs_run": 18,
+  "best_epoch": 6,
+  "best_validation_mse": 0.008040540851652622
+}

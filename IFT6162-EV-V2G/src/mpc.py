@@ -31,9 +31,7 @@ class LoadLevelingMPC:
         slot_end = station_count * SLOT_WIDTH
         slots = observation[:slot_end].reshape(station_count, SLOT_WIDTH)
         limit_start = base_size - HORIZON
-        _, steps_left, dt, background, export_limit, ev_target = observation[
-            slot_end:limit_start
-        ]
+        _, steps_left, dt, background, export_limit, ev_target = observation[slot_end:limit_start]
         horizon = min(self.horizon, int(steps_left))
         first_transformer = np.r_[background, export_limit, observation[limit_start:base_size]]
         transformers = first_transformer[None, :]

@@ -4,7 +4,7 @@ import numpy as np
 
 
 SLOTS = 10  # Fixed input schema for the existing imitation policy.
-HORIZON = 96    #24 hours
+HORIZON = 96  # 24 hours at 15 minutes per step.
 SLOT_WIDTH = 10
 
 
@@ -13,6 +13,17 @@ def base_observation_size(station_count):
 
 
 OBSERVATION_SIZE = base_observation_size(SLOTS)
+
+
+def charger_power_limits(station, ev, v2g_enabled):
+    """Return EV-limited powers and directional charger ratings as kW magnitudes."""
+    charge_rating = station.get_max_power()
+    discharge_rating = -station.get_min_power()
+    return (
+        np.minimum(charge_rating, ev.max_ac_charge_power),
+        np.minimum(discharge_rating, -ev.max_discharge_power) if v2g_enabled else 0,
+        charge_rating, discharge_rating,
+    )
 
 
 def encode_observation(env, target_kw):
@@ -34,15 +45,10 @@ def encode_observation(env, target_kw):
         desired = getattr(ev, "desired_capacity", None)
         if departure is None or desired is None:
             raise ValueError(f"Connected charger {i} is missing a departure step or energy target.")
-        charge_rating = station.get_max_power()
-        discharge_rating = -station.get_min_power()
-        discharge = np.minimum(discharge_rating, -ev.max_discharge_power)
         slots[i] = (
             1, ev.current_capacity, ev.battery_capacity, ev.min_battery_capacity,
             desired, departure - step + 1,
-            np.minimum(charge_rating, ev.max_ac_charge_power),
-            discharge if env.config["v2g_enabled"] else 0,
-            charge_rating, discharge_rating,
+            *charger_power_limits(station, ev, env.config["v2g_enabled"]),
         )
 
     horizon = min(steps_left, HORIZON)
@@ -55,11 +61,11 @@ def encode_observation(env, target_kw):
             raise ValueError(f"Expected {horizon} transformer import limits from the announced-limit API.")
         data[2:2 + horizon] = announced_limits
         data[2] = transformer.max_power[step]
-    background, export_limit, *limits = transformers[0]
+    background, export_limit = transformers[0, :2]
     ev_power_target_kw = target_kw - transformers[:, 0].sum()
     context = (step, steps_left, env.timescale / 60, background,
                export_limit, ev_power_target_kw)
-    parts = [slots.ravel(), context, limits]
+    parts = [slots.ravel(), context, transformers[0, 2:]]
     if len(transformers) > 1:
         parts.extend(([station.connected_transformer for station in stations],
                       transformers[1:].ravel()))

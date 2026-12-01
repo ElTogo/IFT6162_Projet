@@ -42,25 +42,10 @@ The script uses the A-M1 config and EV seeds 42 and 43. EV2Gym's AFAP sends
 passes through the action unchanged, including when the transformer exceeds
 its limit.
 
-Each CSV in `results/trajectories/` has one row per zero-based `step`.
-`actions` records the requested action and `ev_soc` records pre-action SoC.
-Both are JSON lists in port order. SoC is a fraction, with `null` for an
-empty port. The JSON list in `departures` records `station`,
-`arrival_step`, `satisfaction`, and `shortfall_kwh` for each departing EV.
-A satisfaction of 1 means EV2Gym counted the target as met, using its
-0.001 kWh tolerance. Shortfall records the actual positive energy gap.
-
-`p_grid_kw` includes EVs, inflexible load, and PV. `p_limit_kw` is the
-transformer's active upper limit for the interval. The summary adds
-`max(0, p_grid_kw - p_limit_kw) × 0.25 h` across steps. The trajectory
-records gross EV imports and exports and applies the buy and sell tariffs
-in EUR/kWh. The summary reports the same net cost from EV2Gym's signed
-profit. Controller timing in `runtime_s` excludes the simulator step and
-varies across runs.
-
-`results/metrics_afap.csv` has one row per seed, including overload, mean
-departure satisfaction, percent of targets met, total departure shortfall,
-and EV2Gym episode totals.
+AFAP writes one CSV per seed to `results/trajectories/` and an episode
+summary to `results/metrics_afap.csv`. See the
+[metrics schema](docs/metrics_schema.md) for units, aggregation rules,
+and plotting commands.
 
 ## B-M2 dummy policy training
 
@@ -77,9 +62,20 @@ Dummy mode uses synthetic, schema-shaped training pairs. It writes
 the checkpoint and checks a predicted action. The model stores the
 training-set normalization with its weights.
 
-Once MPC labels exist, pass `--train data/train.npz --validation
-data/validation.npz`. Each NPZ needs `obs`, `action_mpc`, and one
-`episode_id` per row. The loader rejects episode IDs shared across splits.
+For MPC demonstrations, pass `--train data/train/mpc.npz --validation
+data/val/mpc.npz`. The loader checks the shared feature and action
+layout and rejects episode IDs or seeds shared across splits. Training
+saves `models/policy_best.pt` and writes `results/train_summary.md`.
+
+## B-T3 closed-loop policy smoke run
+
+```powershell
+conda run -n IFT6162 python -s src/run_policy.py --seed 121 --target-kw 70
+```
+
+The runner rejects training and validation seeds. It writes the full
+trajectory to `results/trajectories/policy_smoke_seed_121.csv` and the
+episode summary to `results/policy_smoke_summary.md`.
 
 ## MPC integration tests
 
@@ -105,7 +101,7 @@ Results go under `results/load_leveling/two_transformers/`. The same
 Run from the project folder:
 
 ```powershell
-conda run -n IFT6162 python -B -s -m unittest discover -s tests -p test_system.py -v
+conda run -n IFT6162 python -B -s -m unittest discover -s tests -v
 ```
 
 The suite runs full EV2Gym episodes on the Hydro-Québec replay, compares

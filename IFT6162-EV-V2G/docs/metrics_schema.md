@@ -57,16 +57,29 @@ teacher call alone. The shared `runtime_s` includes feature encoding.
 Its `scenario_id` preserves the target-specific label used by the
 demonstration dataset.
 
-## Reproduce the AFAP sample
+For neural policy rollouts, call `policy.action_for_environment(env, target_kw)`
+before `record_step`. Send the returned action to `record_step` and merge the
+returned diagnostics into that CSV row. The fields are `raw_action` and
+`filtered_action` (JSON arrays in charger order), `filter_intervened`
+(boolean), and `filter_unresolved_transformers` (JSON array of zero-based
+transformer indices whose estimated power is still outside its limits).
+The filter scales charging proportionally for an import violation and
+discharging proportionally for an export violation. It uses current
+background demand and commanded kW. Compare the resulting dispatch
+against the realized transformer measurements in the same row.
+The standalone policy runner also records `observation`, the JSON array of
+features passed to inference before normalization, in the shared feature order.
+
+## Plot a saved episode
 
 From the project folder:
 
 ```powershell
-conda run -n IFT6162 python -s src/plot_results.py results/trajectories/afap_seed_43.csv --scenario parking_lot --minutes 15 --output results/figures/b_m3_sample
+conda run -n IFT6162 python -s src/plot_results.py results/trajectories/policy_smoke_seed_121.csv --output results/figures/policy_smoke
 ```
 
-The scenario and interval arguments supply metadata for this legacy
-trajectory. New logs include both fields. Pass multiple trajectories to
+For older trajectories without scenario and interval metadata, pass
+`--scenario` and `--minutes`. Pass multiple trajectories to
 compare cost and departure satisfaction in the same summary plot. Each
 trajectory also gets its own power, SoC, and decision-latency plot. SoC
 points are grouped by charger slot. The plot leaves points unconnected so

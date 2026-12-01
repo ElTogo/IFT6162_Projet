@@ -10,23 +10,38 @@ from observations import HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS
 def load_datasets(train_path, validation_path):
     splits = []
     episode_sets = []
+    seed_sets = []
     for path in (train_path, validation_path):
         with np.load(path) as data:
             obs = np.asarray(data["obs"], dtype=np.float32)
             actions = np.asarray(data["action_mpc"], dtype=np.float32)
             episode_ids = data["episode_id"]
+            seeds = data["seed"]
+            steps = data["time_index"]
         if obs.ndim != 2 or obs.shape[1] != OBSERVATION_SIZE or not len(obs):
             raise ValueError(f"{path}: expected nonempty observations of width {OBSERVATION_SIZE}.")
-        if actions.shape != (len(obs), SLOTS) or episode_ids.shape != (len(obs),):
-            raise ValueError(f"{path}: expected one action vector and episode ID per observation.")
+        if actions.shape != (len(obs), SLOTS) or any(
+            column.shape != (len(obs),) for column in (episode_ids, seeds, steps)
+        ):
+            raise ValueError(f"{path}: expected an action, episode ID, seed, and step per observation.")
         if not (np.isfinite(obs).all() and np.isfinite(actions).all()):
             raise ValueError(f"{path}: observations and actions must be finite.")
         if (np.abs(actions) > 1).any():
             raise ValueError(f"{path}: actions must be in [-1, 1].")
+        slot_end = SLOTS * SLOT_WIDTH
+        slots = obs[:, :slot_end].reshape(-1, SLOTS, SLOT_WIDTH)
+        occupancy = slots[:, :, 0]
+        empty = occupancy == 0
+        if (not np.isin(occupancy, (0, 1)).all() or slots[empty].any()
+                or actions[empty].any() or not np.array_equal(obs[:, slot_end], steps)):
+            raise ValueError(f"{path}: occupancy, empty-slot labels, or clock do not match the feature schema.")
         splits.append(TensorDataset(torch.from_numpy(obs), torch.from_numpy(actions)))
         episode_sets.append(set(episode_ids.tolist()))
+        seed_sets.append(set(seeds.tolist()))
     if episode_sets[0] & episode_sets[1]:
         raise ValueError("Train and validation episode IDs overlap.")
+    if seed_sets[0] & seed_sets[1]:
+        raise ValueError("Train and validation seeds overlap.")
     return splits
 
 

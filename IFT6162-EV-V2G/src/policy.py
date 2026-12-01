@@ -3,7 +3,8 @@
 import torch
 from torch import nn
 
-from observations import OBSERVATION_SIZE, SLOTS
+from observations import OBSERVATION_SIZE, SLOTS, encode_observation
+from safety_filter import filter_action
 
 
 class Policy(nn.Module):
@@ -25,6 +26,18 @@ class Policy(nn.Module):
 
     def forward(self, observation):
         return self.network((observation - self.mean) / self.scale)
+
+    def action_for_environment(self, env, target_kw):
+        """Return a filtered EV2Gym command and its intervention log."""
+        return self.action_for_observation(env, encode_observation(env, target_kw))
+
+    @torch.inference_mode()
+    def action_for_observation(self, env, observation):
+        """Filter the policy prediction for an already encoded observation."""
+        if observation.shape != (self.mean.numel(),):
+            raise ValueError("The environment does not match this policy's observation schema.")
+        raw = self(torch.as_tensor(observation, dtype=self.mean.dtype, device=self.mean.device))
+        return filter_action(env, raw.cpu().numpy())
 
 
 def load_policy(path):

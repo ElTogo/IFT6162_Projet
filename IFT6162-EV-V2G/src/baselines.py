@@ -38,10 +38,6 @@ def run_episode(seed, output, controller, target_kw=None, *, topology=None):
     return summarize_episode(rows)
 
 
-def run_afap(seed, output, *, topology=None):
-    return run_episode(seed, output, "afap", topology=topology)
-
-
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--load-leveling", type=float, metavar="TARGET_KW")
@@ -54,10 +50,8 @@ if __name__ == "__main__":
         results = results / args.topology.stem
     output = results / "trajectories"
     output.mkdir(parents=True, exist_ok=True)
-    if target_kw is None:
-        rows = [run_afap(seed, output, topology=args.topology) for seed in (42, 43)]
-        write_csv(results / "metrics_afap.csv", rows)
-    else:
-        rows = [run_episode(seed, output, controller, target_kw, topology=args.topology)
-                for seed in (42, 43) for controller in ("afap", "mpc")]
-        write_csv(results / "metrics.csv", rows)
+    controllers = ("afap",) if target_kw is None else ("afap", "mpc")
+    rows = [run_episode(seed, output, controller, target_kw, topology=args.topology)
+            for seed in (42, 43) for controller in controllers]
+    filename = "metrics_afap.csv" if target_kw is None else "metrics.csv"
+    write_csv(results / filename, rows)

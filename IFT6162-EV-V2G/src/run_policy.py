@@ -1,0 +1,113 @@
+"""Run and report one held-out, closed-loop learned-policy episode."""
+
+import json
+from argparse import ArgumentParser
+from time import perf_counter
+
+import numpy as np
+import torch
+
+from environment import PROJECT, RESULTS, apply_hydro_demand, make_environment
+from metrics import record_step, summarize_episode, write_csv
+from observations import encode_observation
+from policy import load_policy
+
+
+def rollout(env, policy, seed, target_kw):
+    env.reset(seed=seed)
+    apply_hydro_demand(env)
+    rows = []
+    for step in range(env.simulation_length):
+        started = perf_counter()
+        observation = encode_observation(env, target_kw)
+        action, diagnostics = policy.action_for_observation(env, observation)
+        if not env.action_space.contains(action):
+            raise RuntimeError(f"Invalid filtered policy action at step {step}.")
+        runtime = perf_counter() - started
+        row = record_step(env, action, runtime, target_kw=target_kw)
+        rows.append(dict(
+            controller="policy", seed=seed, scenario="hydro_quebec",
+            **row, observation=json.dumps(observation.tolist()), **diagnostics,
+        ))
+        if row["terminated"] or row["truncated"]:
+            break
+    if len(rows) != env.simulation_length or not row["terminated"] or row["truncated"]:
+        raise RuntimeError(f"Policy episode {seed} did not terminate normally.")
+    return rows
+
+
+def write_summary(metrics, rows, trajectory):
+    interventions = sum(row["filter_intervened"] for row in rows)
+    unresolved = sum(bool(json.loads(row["filter_unresolved_transformers"])) for row in rows)
+
+    def value(key, precision=3):
+        measurement = metrics[key]
+        return "Unavailable" if measurement is None else f"{measurement:.{precision}f}"
+
+    summary = f"""# B-T3 closed-loop policy smoke run
+
+Seed **{metrics['seed']}** was excluded from training and validation.
+The policy completed **{metrics['steps']}** intervals of
+{metrics['sample_period_minutes']:g} minutes on the Hydro-Québec demand replay
+with a **{metrics['target_kw']:g} kW** site target.
+The CPU checkpoint and its matching training normalizer were loaded in
+a fresh process.
+
+| Metric | Result |
+|---|---:|
+| Net EV energy cost (EUR) | {value('net_energy_cost_eur')} |
+| EV departures | {value('departures', 0)} |
+| Mean departure satisfaction (0–1) | {value('mean_departure_satisfaction', 4)} |
+| Departure targets met (%) | {value('departure_target_met_pct', 1)} |
+| Total departure shortfall (kWh) | {value('total_departure_shortfall_kwh')} |
+| Measured transformer import overload (kWh) | {value('transformer_overload_kwh')} |
+| Filter interventions (steps) | {interventions} |
+| Unresolved transformer estimates (steps) | {unresolved} |
+| Mean / max decision time (ms) | {value('mean_decision_ms')} / {value('max_decision_ms')} |
+
+The [trajectory](trajectories/{trajectory.name}) records the pre-action
+observation and SoC, raw and filtered commands, filter diagnostics,
+realized grid power, and decision latency. One episode verifies the
+closed-loop interface and gives performance measurements for this seed.
+"""
+    (RESULTS / "policy_smoke_summary.md").write_text(summary, encoding="utf-8")
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=121)
+    parser.add_argument("--target-kw", type=float, default=70)
+    args = parser.parse_args()
+    if not np.isfinite(args.target_kw):
+        parser.error("The site target must be finite.")
+    models = PROJECT / "models"
+    config = json.loads((models / "training_config.json").read_text(encoding="utf-8"))
+    if any(args.seed in config[split]["seeds"] for split in ("train", "validation")):
+        parser.error("Select a seed absent from training and validation.")
+
+    torch.set_num_threads(1)
+    policy = load_policy(models / "policy_best.pt")
+    with np.load(models / "normalizer.npz") as normalizer:
+        for name in ("mean", "scale"):
+            values = normalizer[name]
+            if not np.isfinite(values).all() or not np.array_equal(values, getattr(policy, name).numpy()):
+                raise ValueError(f"Saved normalizer {name} does not match the checkpoint.")
+    if not (policy.scale > 0).all():
+        raise ValueError("The checkpoint normalizer must have positive scales.")
+
+    env = make_environment(args.seed)
+    try:
+        rows = rollout(env, policy, args.seed, args.target_kw)
+    finally:
+        env.close()
+    metrics = summarize_episode(rows)
+    trajectory = RESULTS / "trajectories" / f"policy_smoke_seed_{args.seed}.csv"
+    trajectory.parent.mkdir(parents=True, exist_ok=True)
+    write_csv(trajectory, rows)
+    write_summary(metrics, rows, trajectory)
+    print(f"Completed {metrics['steps']} steps on held-out seed {args.seed}.")
+    print(f"Trajectory: {trajectory}")
+
+
+if __name__ == "__main__":
+    main()
