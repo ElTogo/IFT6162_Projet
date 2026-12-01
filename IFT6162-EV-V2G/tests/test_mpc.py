@@ -2,11 +2,13 @@
 
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from hydro_demand import HydroDemand
 from mpc_teacher import MPCTeacher
 from observations import HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS
 
@@ -39,6 +41,22 @@ class MPCTests(unittest.TestCase):
         self.obs[105] = 30
         action = self.teacher.get_action(self.obs)
         self.assertAlmostEqual(action[2], 2 / 20)  # Room for 0.5 kWh.
+
+    def test_grid_peak_dispatches_against_provincial_peak(self):
+        teacher = MPCTeacher("grid_peak")
+        # The current interval is at the provincial peak. The next is 1 MW lower.
+        observation = np.r_[self.obs, 2, 0, -1, np.zeros(HORIZON - 2)]
+        action = teacher.get_action(observation)
+        self.assertAlmostEqual(action[2], -8 / 16)
+        self.assertAlmostEqual(teacher.last_solve["objective"], -8 + 0.01 * 0.25 * 16)
+
+    def test_archive_forecast_uses_latest_reading_without_future_leakage(self):
+        at = datetime(2025, 1, 1, 12, tzinfo=timezone.utc)
+        hour = timedelta(hours=1)
+        yesterday = at - timedelta(days=1)
+        hydro = HydroDemand([(yesterday, 100), (yesterday + hour, 150),
+                             (at, 120), (at + hour, 1000)], 60)
+        np.testing.assert_allclose(hydro.forecast(at, 2, 60), [120, 150 + 20 * np.exp(-0.25)])
 
     def test_spare_capacity_on_another_transformer_cannot_serve_departure(self):
         self.slot[4:6] = [27.5, 1]

@@ -23,22 +23,27 @@ CONFIG = PROJECT / "configs" / "parking_lot.yaml"
 RESULTS = PROJECT / "results"
 
 
-def make_environment(seed, topology=None):
+def make_environment(seed, topology=None, start=None):
+    if topology is not None or start is not None:
+        config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+        if start is not None:
+            config.update({key: getattr(start, key)
+                           for key in ("year", "month", "day", "hour", "minute")})
+    else:
+        return _make_environment(seed, CONFIG)
     if topology is not None:
         topology = Path(topology).resolve()
         with topology.open(encoding="utf-8") as file:
             transformers = json.load(file)
-        config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
         config.update(
             charging_network_topology=str(topology),
             number_of_transformers=len(transformers),
             number_of_charging_stations=sum(len(tr["charging_stations"]) for tr in transformers.values()),
         )
-        with TemporaryDirectory() as directory:
-            config_path = Path(directory) / CONFIG.name
-            config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
-            return _make_environment(seed, config_path)
-    return _make_environment(seed, CONFIG)
+    with TemporaryDirectory() as directory:
+        config_path = Path(directory) / CONFIG.name
+        config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+        return _make_environment(seed, config_path)
 
 
 def _make_environment(seed, config_path):

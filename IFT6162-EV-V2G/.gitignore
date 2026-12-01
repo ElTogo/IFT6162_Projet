@@ -12,3 +12,6 @@ __pycache__/
 /results/load_leveling/
 /results/metrics_afap.csv
 /results/trajectories/afap_seed_*.csv
+/data/hydro_quebec_archive.csv
+/data/grid_peak/
+/results/grid_peak/

@@ -21,10 +21,22 @@ class LoadLevelingMPC:
             encode_observation(env, self.target_kw), station_count=len(env.charging_stations)
         )
 
-    def action_from_observation(self, observation, tariffs=None, *, station_count=SLOTS):
+    def action_from_observation(self, observation, tariffs=None, *, station_count=SLOTS,
+                                grid_peak=False):
         """Plan in kW, then return the first normalized action per charger."""
         observation = np.asarray(observation, dtype=float)
         base_size = base_observation_size(station_count)
+        grid_offsets_kw = None
+        if grid_peak:
+            if observation.ndim != 1 or observation.size < base_size + HORIZON + 1:
+                raise ValueError("Grid peak mode requires the Hydro-Québec forecast.")
+            grid = observation[-(HORIZON + 1):]
+            if not np.isfinite(grid).all() or grid[0] != int(grid[0]) or not 1 <= grid[0] <= HORIZON:
+                raise ValueError("Invalid Hydro-Québec forecast horizon.")
+            grid_offsets_kw = 1000 * grid[1:]
+            observation = observation[:-(HORIZON + 1)]
+            if tariffs is not None:
+                raise ValueError("Choose either the grid peak or cost objective.")
         if (observation.ndim != 1 or observation.size < base_size
                 or not np.isfinite(observation).all()):
             raise ValueError("Expected one finite shared observation vector.")
@@ -33,6 +45,8 @@ class LoadLevelingMPC:
         limit_start = base_size - HORIZON
         _, steps_left, dt, background, export_limit, ev_target = observation[slot_end:limit_start]
         horizon = min(self.horizon, int(steps_left))
+        if grid_peak:
+            horizon = min(horizon, int(grid[0]))
         first_transformer = np.r_[background, export_limit, observation[limit_start:base_size]]
         transformers = first_transformer[None, :]
         assignments = np.zeros(station_count, dtype=int)
@@ -62,7 +76,10 @@ class LoadLevelingMPC:
         throughput_start = shortfall_start + n
         size = throughput_start + tracking_start
         objective = np.zeros(size)
-        objective[tracking_start:shortfall_start] = dt
+        if grid_peak:
+            objective[tracking_start] = 1
+        else:
+            objective[tracking_start:shortfall_start] = dt
         objective[shortfall_start:throughput_start] = self.shortfall_weight
         objective[throughput_start:] = 0.01 * dt
         if tariffs is not None:
@@ -111,12 +128,21 @@ class LoadLevelingMPC:
                 local[ports * horizon + k] = 1
                 lhs.extend([local, -local])
                 rhs.extend([data[2 + k] - data[0], data[0] - data[1]])
-            above, below = total.copy(), -total
-            above[tracking_start + k] = below[tracking_start + k] = -1
-            lhs.extend([above, below])
-            rhs.extend([ev_target, -ev_target])
+            if grid_peak:
+                # One epigraph variable for the maximum provincial demand plus fleet power.
+                total[tracking_start] = -1
+                lhs.append(total)
+                rhs.append(-grid_offsets_kw[k])
+            else:
+                above, below = total.copy(), -total
+                above[tracking_start + k] = below[tracking_start + k] = -1
+                lhs.extend([above, below])
+                rhs.extend([ev_target, -ev_target])
 
         bounds.extend([(0, None)] * (size - tracking_start))
+        if grid_peak:
+            bounds[tracking_start] = (None, None)
+            bounds[tracking_start + 1:shortfall_start] = [(0, 0)] * (horizon - 1)
         started = perf_counter()
         result = linprog(objective, A_ub=lhs, b_ub=rhs, bounds=bounds, method="highs")
         self.last_solve = dict(

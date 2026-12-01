@@ -8,13 +8,13 @@ from safety_filter import filter_action
 
 
 class Policy(nn.Module):
-    def __init__(self):
+    def __init__(self, observation_size=OBSERVATION_SIZE):
         super().__init__()
         # Buffers are saved with the model and are excluded from Adam.
-        self.register_buffer("mean", torch.zeros(OBSERVATION_SIZE))
-        self.register_buffer("scale", torch.ones(OBSERVATION_SIZE))
+        self.register_buffer("mean", torch.zeros(observation_size))
+        self.register_buffer("scale", torch.ones(observation_size))
         self.network = nn.Sequential(
-            nn.Linear(OBSERVATION_SIZE, 128), nn.ReLU(),
+            nn.Linear(observation_size, 128), nn.ReLU(),
             nn.Linear(128, 128), nn.ReLU(),
             nn.Linear(128, SLOTS), nn.Tanh(),
         )
@@ -27,9 +27,9 @@ class Policy(nn.Module):
     def forward(self, observation):
         return self.network((observation - self.mean) / self.scale)
 
-    def action_for_environment(self, env, target_kw):
+    def action_for_environment(self, env, target_kw=70, *, hydro=None):
         """Return a filtered EV2Gym command and its intervention log."""
-        return self.action_for_observation(env, encode_observation(env, target_kw))
+        return self.action_for_observation(env, encode_observation(env, target_kw, hydro=hydro))
 
     @torch.inference_mode()
     def action_for_observation(self, env, observation):
@@ -41,6 +41,7 @@ class Policy(nn.Module):
 
 
 def load_policy(path):
-    policy = Policy()
-    policy.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    policy = Policy(state["mean"].numel())
+    policy.load_state_dict(state)
     return policy.eval()

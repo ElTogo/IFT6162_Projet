@@ -2,29 +2,33 @@
 
 import json
 from argparse import ArgumentParser
+from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 import torch
 
 from environment import PROJECT, RESULTS, apply_hydro_demand, make_environment
-from metrics import record_step, summarize_episode, write_csv
+from hydro_demand import HydroDemand, QUEBEC
+from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from observations import encode_observation
 from policy import load_policy
 
 
-def rollout(env, policy, seed, target_kw):
+def rollout(env, policy, seed, target_kw, *, hydro=None):
     env.reset(seed=seed)
-    apply_hydro_demand(env)
+    if hydro is None:
+        apply_hydro_demand(env)
     rows = []
     for step in range(env.simulation_length):
         started = perf_counter()
-        observation = encode_observation(env, target_kw)
+        observation = encode_observation(env, target_kw, hydro=hydro)
         action, diagnostics = policy.action_for_observation(env, observation)
         if not env.action_space.contains(action):
             raise RuntimeError(f"Invalid filtered policy action at step {step}.")
         runtime = perf_counter() - started
-        row = record_step(env, action, runtime, target_kw=target_kw)
+        row = record_step(env, action, runtime, target_kw=target_kw if hydro is None else None,
+                          hydro=hydro)
         rows.append(dict(
             controller="policy", seed=seed, scenario="hydro_quebec",
             **row, observation=json.dumps(observation.tolist()), **diagnostics,
@@ -77,10 +81,24 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=121)
     parser.add_argument("--target-kw", type=float, default=70)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
+    source.add_argument("--live", action="store_true", help="Simulate the grid peak policy from a live snapshot.")
     args = parser.parse_args()
     if not np.isfinite(args.target_kw):
         parser.error("The site target must be finite.")
     models = PROJECT / "models"
+    results = RESULTS
+    hydro, start = None, None
+    if args.archive or args.live:
+        models /= "grid_peak"
+        results /= "grid_peak"
+        if args.live:
+            hydro = HydroDemand.from_live()
+            start = hydro.latest.astimezone(QUEBEC)
+        else:
+            hydro = HydroDemand.from_archive(args.archive.resolve())
+            start = hydro.replay_starts()[-1]
     config = json.loads((models / "training_config.json").read_text(encoding="utf-8"))
     if any(args.seed in config[split]["seeds"] for split in ("train", "validation")):
         parser.error("Select a seed absent from training and validation.")
@@ -95,16 +113,20 @@ def main():
     if not (policy.scale > 0).all():
         raise ValueError("The checkpoint normalizer must have positive scales.")
 
-    env = make_environment(args.seed)
+    env = make_environment(args.seed, start=start)
     try:
-        rows = rollout(env, policy, args.seed, args.target_kw)
+        rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro)
     finally:
         env.close()
     metrics = summarize_episode(rows)
-    trajectory = RESULTS / "trajectories" / f"policy_smoke_seed_{args.seed}.csv"
+    mode = "live" if args.live else "smoke"
+    trajectory = results / "trajectories" / f"policy_{mode}_seed_{args.seed}.csv"
     trajectory.parent.mkdir(parents=True, exist_ok=True)
     write_csv(trajectory, rows)
-    write_summary(metrics, rows, trajectory)
+    if args.archive and (peaks := quebec_peaks(rows, hydro)):
+        write_csv(results / "policy_quebec_peaks.csv", peaks)
+    if hydro is None:
+        write_summary(metrics, rows, trajectory)
     print(f"Completed {metrics['steps']} steps on held-out seed {args.seed}.")
     print(f"Trajectory: {trajectory}")
 

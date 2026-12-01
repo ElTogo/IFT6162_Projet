@@ -12,7 +12,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from dataset import dummy_dataset, load_datasets
-from observations import HORIZON, OBSERVATION_SIZE, SLOTS
+from observations import GRID_PEAK_SIZE, HORIZON, SLOTS
 from policy import Policy, load_policy
 
 
@@ -45,6 +45,7 @@ def dataset_metadata(path):
     with np.load(path) as data:
         return dict(path=str(path), sha256=file_hash(path), rows=len(data["obs"]),
                     episode_ids=np.unique(data["episode_id"]).tolist(),
+                    scenarios=np.unique(data["scenario_id"]).tolist() if "scenario_id" in data else [],
                     seeds=np.unique(data["seed"]).tolist())
 
 
@@ -52,12 +53,11 @@ def file_hash(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def save_training_report(config, history, best_epoch, best_mae):
+def save_training_report(config, history, best_epoch, best_mae, models, results):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    models, results = PROJECT / "models", PROJECT / "results"
     config.update(epochs_run=len(history), best_epoch=best_epoch,
                   best_validation_mse=history[best_epoch - 1]["validation_mse"])
     (models / "training_config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
@@ -77,7 +77,7 @@ def save_training_report(config, history, best_epoch, best_mae):
     lines = [
         "# B-T1 MPC imitation training",
         "",
-        f"Trained the {OBSERVATION_SIZE} → 128 → 128 → {SLOTS} Tanh MLP on the MPC teacher’s first normalized action.",
+        f"Trained the {config['observation_size']} → 128 → 128 → {SLOTS} Tanh MLP on the MPC teacher’s first normalized action.",
         f"The observation contract uses one transformer and a {HORIZON}-step horizon.",
         "",
         f"- Training used {train['rows']:,} rows from {len(train['seeds'])} seeds ({', '.join(map(str, train['seeds']))}).",
@@ -90,8 +90,7 @@ def save_training_report(config, history, best_epoch, best_mae):
         "|---:|---:|",
         *(f"| {i} | {mae:.4f} |" for i, mae in enumerate(best_mae)),
         "",
-        "Validation measures action imitation on unseen EV seeds sharing the same background trace. "
-        "The held-out test split and closed-loop control were outside this training run.",
+        "Validation measures action imitation on unseen EV seeds.",
         "",
         "See the [epoch log](training_log.csv), [training curve](training_curve.png), "
         "and [configuration and hashes](../models/training_config.json).",
@@ -117,18 +116,25 @@ def main():
 
     torch.manual_seed(42)
     torch.set_num_threads(1)
+    models, results = PROJECT / "models", PROJECT / "results"
     if not real_data:
         train, validation = dummy_dataset(24, 42), dummy_dataset(6, 43)
         checkpoint = PROJECT / "models" / "dummy_policy.pt"
         log = PROJECT / "results" / "dummy_training_log.csv"
     else:
         train, validation = load_datasets(args.train, args.validation)
-        checkpoint = PROJECT / "models" / "policy_best.pt"
-        log = PROJECT / "results" / "training_log.csv"
+        observation_size = train.tensors[0].shape[1]
+        if observation_size == GRID_PEAK_SIZE:
+            models /= "grid_peak"
+            results /= "grid_peak"
+            models.mkdir(parents=True, exist_ok=True)
+            results.mkdir(parents=True, exist_ok=True)
+        checkpoint = models / "policy_best.pt"
+        log = results / "training_log.csv"
         config = dict(
             seed=42, max_epochs=max_epochs, patience=args.patience, optimizer="Adam",
             loss="MSE", learning_rate=1e-3, batch_size=256, hidden_layers=[128, 128],
-            hidden_activation="ReLU", output_activation="Tanh", observation_size=OBSERVATION_SIZE,
+            hidden_activation="ReLU", output_activation="Tanh", observation_size=observation_size,
             action_size=SLOTS, horizon_steps=HORIZON, device="cpu", torch_version=str(torch.__version__),
             manifest=dict(path=str(args.manifest), sha256=file_hash(args.manifest)),
             feature_schema_sha256=file_hash(PROJECT / "docs" / "feature_schema.md"),
@@ -136,7 +142,7 @@ def main():
         )
 
     train_batches = DataLoader(train, batch_size=256, shuffle=True)
-    model = Policy()
+    model = Policy(train.tensors[0].shape[1])
     model.fit_normalization(train.tensors[0])
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.MSELoss()
@@ -180,7 +186,7 @@ def main():
         if reloaded_mse != best_mse:
             raise RuntimeError("Reloaded checkpoint does not match the best validation epoch.")
         np.savez(checkpoint.with_name("normalizer.npz"), mean=reloaded.mean.numpy(), scale=reloaded.scale.numpy())
-        save_training_report(config, history, best_epoch, best_mae)
+        save_training_report(config, history, best_epoch, best_mae, models, results)
     print(f"Validation MSE: {best_mse if real_data else val_mse:.6f}")
     print(f"Reloaded {checkpoint.name}: shape={tuple(actions.shape)}, "
           f"range=[{actions.min():.3f}, {actions.max():.3f}]")

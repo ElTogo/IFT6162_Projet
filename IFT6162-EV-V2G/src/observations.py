@@ -13,6 +13,7 @@ def base_observation_size(station_count):
 
 
 OBSERVATION_SIZE = base_observation_size(SLOTS)
+GRID_PEAK_SIZE = OBSERVATION_SIZE + HORIZON + 1
 
 
 def charger_power_limits(station, ev, v2g_enabled):
@@ -26,7 +27,7 @@ def charger_power_limits(station, ev, v2g_enabled):
     )
 
 
-def encode_observation(env, target_kw):
+def encode_observation(env, target_kw, *, hydro=None):
     """Return a flat float64 vector for the configured parking-lot layout."""
     stations = env.charging_stations
     if not stations or any(cs.n_ports != 1 for cs in stations):
@@ -69,6 +70,20 @@ def encode_observation(env, target_kw):
     if len(transformers) > 1:
         parts.extend(([station.connected_transformer for station in stations],
                       transformers[1:].ravel()))
+    if hydro is not None:
+        from datetime import timedelta
+
+        from hydro_demand import QUEBEC, utc_time
+
+        start = utc_time(env.sim_starting_date) + timedelta(minutes=step * env.timescale)
+        local = start.astimezone(QUEBEC)
+        midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        until_midnight = np.ceil((utc_time(midnight) - start) / timedelta(minutes=env.timescale))
+        count = min(horizon, int(until_midnight))
+        grid = hydro.forecast(start, count, env.timescale)
+        offsets = np.zeros(HORIZON)
+        offsets[:count] = grid - grid.max()
+        parts.extend(([count], offsets))
     observation = np.concatenate(parts)
     if not np.isfinite(observation).all():
         raise ValueError("Observation contains a missing or non-finite value.")

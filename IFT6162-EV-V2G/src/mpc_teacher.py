@@ -17,4 +17,6 @@ class MPCTeacher(LoadLevelingMPC):
             return self.action_from_observation(
                 observation[:-2], tariffs=observation[-2:], station_count=self.station_count
             )
-        return self.action_from_observation(observation, station_count=self.station_count)
+        return self.action_from_observation(
+            observation, station_count=self.station_count, grid_peak=self.objective == "grid_peak"
+        )

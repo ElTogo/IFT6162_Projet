@@ -108,3 +108,39 @@ The suite runs full EV2Gym episodes on the Hydro-Québec replay, compares
 AFAP with load-leveling MPC, checks cost-mode solver diagnostics, and
 trains and reloads a small policy from real teacher labels. Its plots,
 datasets, and checkpoint are written to temporary folders.
+## Hydro-Québec grid peak mode
+
+The `grid_peak` teacher minimizes the largest forecast provincial demand plus
+net fleet charging power over the remaining Québec calendar day, up to 96
+intervals. The LP also penalizes EV departure shortfall and battery throughput.
+Transformer constraints use the simulator's local loads and limits. The neural
+policy learns the teacher's commands by imitation and uses the existing safety
+filter.
+
+From the project folder, download the historical export and run:
+
+```powershell
+curl.exe -fL "https://donnees.hydroquebec.com/api/explore/v2.1/catalog/datasets/historique-demande-electricite-quebec/exports/csv?delimiter=%2C" -o data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/run_mpc.py --objective grid_peak --seed 123 --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/generate_dataset.py --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/train.py --train data/grid_peak/train/mpc.npz --validation data/grid_peak/val/mpc.npz
+conda run -n IFT6162 python -s src/run_policy.py --seed 123 --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/run_policy.py --live
+```
+
+Archive labels use distinct date windows across train, validation, and test.
+At each decision the forecast uses the previous 24-hour profile and fades the
+latest deviation from that profile with a four-hour time constant. It uses
+persistence when history is missing. The 299-feature
+grid peak observation appends the number of valid steps before midnight and
+96 MW offsets relative to the forecast maximum, padded with zeros. The legacy
+202-feature model and data paths still work.
+
+`--live` starts an EV2Gym simulation from one live snapshot. For a live control
+loop, pass a fresh `HydroDemand.from_live()` to the grid peak policy's
+`action_for_environment(env, hydro=...)` at each control interval. The
+environment clock and charger state must reflect the control interval. The
+feed loader rejects stale data. Archive reports in `results/grid_peak/`
+compare the full-day provincial peak with and without the modeled fleet
+contribution, using hourly provincial averages and zero fleet power outside the
+episode. Positive `peak_reduction_kw` indicates a modeled reduction.

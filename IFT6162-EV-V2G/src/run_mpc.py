@@ -7,18 +7,24 @@ from time import perf_counter
 import numpy as np
 
 from environment import RESULTS, apply_hydro_demand, make_environment
-from metrics import record_step, summarize_episode, write_csv
+from hydro_demand import HydroDemand, QUEBEC
+from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from mpc_teacher import MPCTeacher
 from observations import encode_observation
 
 
-def rollout(env, seed, objective="load_leveling", target_kw=70):
+def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None):
     env.reset(seed=seed)
-    apply_hydro_demand(env)
+    if objective == "grid_peak":
+        if hydro is None:
+            raise ValueError("Grid peak mode requires Hydro-Québec demand.")
+    else:
+        hydro = None
+        apply_hydro_demand(env)
     teacher = MPCTeacher(objective, station_count=len(env.charging_stations))
     for step in range(env.simulation_length):
         decision_started = perf_counter()
-        obs = encode_observation(env, target_kw)
+        obs = encode_observation(env, target_kw, hydro=hydro)
         if objective == "cost":
             obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
         started = perf_counter()
@@ -27,11 +33,13 @@ def rollout(env, seed, objective="load_leveling", target_kw=70):
         if not env.action_space.contains(action):
             raise RuntimeError(f"Invalid teacher action at step {step}.")
         runtime = perf_counter() - decision_started
-        row = record_step(env, action, runtime, target_kw=target_kw if objective == "load_leveling" else None)
+        row = record_step(env, action, runtime, target_kw=target_kw if objective == "load_leveling" else None,
+                          hydro=hydro)
         yield obs, action, dict(
             controller="mpc", seed=seed, scenario="hydro_quebec",
             **row,
-            scenario_id=f"hydro_quebec_{target_kw}kw",
+            scenario_id=(f"hydro_quebec_grid_peak_{env.sim_starting_date.date()}" if hydro is not None
+                         else f"hydro_quebec_{target_kw}kw"),
             objective_mode=objective, teacher_runtime_s=elapsed, **teacher.last_solve,
         )
         if row["terminated"] or row["truncated"]:
@@ -43,18 +51,32 @@ def rollout(env, seed, objective="load_leveling", target_kw=70):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=43)
-    parser.add_argument("--objective", choices=("cost", "load_leveling"), default="cost")
+    parser.add_argument("--objective", choices=("cost", "load_leveling", "grid_peak"), default="cost")
     parser.add_argument("--topology", type=Path, help="EV2Gym charging-network topology JSON.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", type=Path, help="Hydro-Québec historical CSV for grid peak replay.")
+    source.add_argument("--live", action="store_true", help="Start a grid peak simulation from the live feed.")
     args = parser.parse_args()
-    env = make_environment(args.seed, topology=args.topology)
+    if (args.objective == "grid_peak") != bool(args.archive or args.live):
+        parser.error("Grid peak mode requires either --archive or --live.")
+    hydro = HydroDemand.from_live() if args.live else None
+    start = hydro.latest.astimezone(QUEBEC) if hydro is not None else None
+    if args.archive:
+        hydro = HydroDemand.from_archive(args.archive.resolve())
+        start = hydro.replay_starts()[-1]
+    env = make_environment(args.seed, topology=args.topology, start=start)
     try:
-        rows = [row for _, _, row in rollout(env, args.seed, args.objective)]
+        rows = [row for _, _, row in rollout(env, args.seed, args.objective, hydro=hydro)]
     finally:
         env.close()
     results = RESULTS if args.topology is None else RESULTS / args.topology.stem
+    if hydro is not None:
+        results /= "grid_peak"
     results.mkdir(parents=True, exist_ok=True)
     write_csv(results / "mpc_smoke_test.csv", rows)
     write_csv(results / "mpc_metrics.csv", [summarize_episode(rows)])
+    if args.archive and (peaks := quebec_peaks(rows, hydro)):
+        write_csv(results / "mpc_quebec_peaks.csv", peaks)
     keys = ("controller", "seed", "scenario", "step", "objective_mode", "teacher_runtime_s",
             "status", "solver_runtime_s", "objective", "infeasible")
     write_csv(results / "mpc_runtime.csv", [{key: row[key] for key in keys} for row in rows])

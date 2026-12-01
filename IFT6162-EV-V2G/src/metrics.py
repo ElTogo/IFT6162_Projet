@@ -2,6 +2,7 @@
 
 import csv
 import json
+from datetime import datetime, time, timedelta
 from math import isfinite
 from statistics import mean, pstdev
 from pathlib import Path
@@ -21,7 +22,7 @@ def transformer_measurements(transformers, step, dt):
     )
 
 
-def record_step(env, action, runtime_s, *, target_kw=None):
+def record_step(env, action, runtime_s, *, target_kw=None, hydro=None):
     """Apply one requested action and record the shared trajectory fields."""
     step = env.current_step
     dt = env.timescale / 60
@@ -36,6 +37,15 @@ def record_step(env, action, runtime_s, *, target_kw=None):
         for ev in env.departing_evs
     ]
     grid = transformer_measurements(env.transformers, step, dt)
+    if hydro is not None:
+        from hydro_demand import QUEBEC, utc_time
+
+        at = utc_time(env.sim_starting_date) + timedelta(minutes=step * env.timescale)
+        demand = hydro.realized(at)
+        ev_power = float(env.current_power_usage[step])
+        grid.update(quebec_date=at.astimezone(QUEBEC).date().isoformat(), quebec_interval=at.isoformat(),
+                    quebec_demand_mw=demand,
+                    quebec_with_fleet_mw=None if demand is None else demand + ev_power / 1000)
     station_powers = [station.current_power_output for station in stations]
     imported = sum(max(0, power) for power in station_powers) * dt
     exported = sum(max(0, -power) for power in station_powers) * dt
@@ -60,6 +70,38 @@ def measured_number(value):
         return None
     number = float(value)
     return number if isfinite(number) else None
+
+
+def quebec_peaks(rows, hydro):
+    from hydro_demand import QUEBEC, utc_time
+
+    dates = {}
+    for row in rows:
+        if row["quebec_demand_mw"] is not None:
+            dates.setdefault(row["quebec_date"], []).append(row)
+    peaks = []
+    for date, samples in dates.items():
+        day = datetime.fromisoformat(date).date()
+        at = utc_time(datetime.combine(day, time(), QUEBEC))
+        end = utc_time(datetime.combine(day + timedelta(days=1), time(), QUEBEC))
+        interval = timedelta(minutes=samples[0]["sample_period_minutes"])
+        intervals = (end - at) / interval
+        managed = {row["quebec_interval"]: row["quebec_with_fleet_mw"] for row in samples}
+        readings, adjusted = [], []
+        while at < end:
+            demand = hydro.realized(at)
+            if demand is not None:
+                readings.append(demand)
+                adjusted.append(managed.get(at.isoformat(), demand))
+            at += interval
+        if len(readings) != intervals:
+            continue
+        baseline = max(readings)
+        with_fleet = max(adjusted)
+        peaks.append(dict(quebec_date=date, controlled_intervals=len(samples),
+                          baseline_peak_mw=baseline, with_fleet_peak_mw=with_fleet,
+                          peak_reduction_kw=(baseline - with_fleet) * 1000))
+    return peaks
 
 
 def read_csv(path):

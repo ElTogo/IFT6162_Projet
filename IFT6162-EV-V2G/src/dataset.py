@@ -4,7 +4,7 @@ import numpy as np
 import torch
 from torch.utils.data import TensorDataset
 
-from observations import HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS
+from observations import GRID_PEAK_SIZE, HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS
 
 
 def load_datasets(train_path, validation_path):
@@ -18,8 +18,8 @@ def load_datasets(train_path, validation_path):
             episode_ids = data["episode_id"]
             seeds = data["seed"]
             steps = data["time_index"]
-        if obs.ndim != 2 or obs.shape[1] != OBSERVATION_SIZE or not len(obs):
-            raise ValueError(f"{path}: expected nonempty observations of width {OBSERVATION_SIZE}.")
+        if obs.ndim != 2 or obs.shape[1] not in (OBSERVATION_SIZE, GRID_PEAK_SIZE) or not len(obs):
+            raise ValueError(f"{path}: expected a supported observation schema.")
         if actions.shape != (len(obs), SLOTS) or any(
             column.shape != (len(obs),) for column in (episode_ids, seeds, steps)
         ):
@@ -38,6 +38,8 @@ def load_datasets(train_path, validation_path):
         splits.append(TensorDataset(torch.from_numpy(obs), torch.from_numpy(actions)))
         episode_sets.append(set(episode_ids.tolist()))
         seed_sets.append(set(seeds.tolist()))
+    if splits[0].tensors[0].shape[1] != splits[1].tensors[0].shape[1]:
+        raise ValueError("Train and validation observation schemas differ.")
     if episode_sets[0] & episode_sets[1]:
         raise ValueError("Train and validation episode IDs overlap.")
     if seed_sets[0] & seed_sets[1]:
