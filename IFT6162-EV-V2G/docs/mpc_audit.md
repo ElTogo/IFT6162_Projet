@@ -1,5 +1,7 @@
 # A-M3 MPC reference audit
 
+Historical design reference. The current experiment uses a 96-step horizon.
+
 **Decision:** Use a reduced-horizon, observation-limited teacher with SciPy 1.13.1 and HiGHS. Label the upstream eMPC and OCMF as rolling-horizon privileged-information oracles because they use future EV data. EV2Gym's full-episode oracle also uses realized grid inputs. Use these only for comparisons explicitly labeled as privileged-information results.
 
 ## Dependencies

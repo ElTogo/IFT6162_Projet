@@ -9,3 +9,6 @@ __pycache__/
 /results/mpc_smoke_test.csv
 /results/mpc_metrics.csv
 /results/figures/
+/results/load_leveling/
+/results/metrics_afap.csv
+/results/trajectories/afap_seed_*.csv

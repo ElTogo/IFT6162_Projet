@@ -86,17 +86,17 @@ To vary the size of a site with identical transformers, edit
 `transformer.max_power` for each transformer and assigns chargers
 round-robin. The MPC and AFAP comparison use the configured station count.
 
-To compare MPC with AFAP on two transformers, run from the project directory:
+For two identical transformers with five chargers each, set
+`number_of_transformers: 2` and `number_of_charging_stations: 10`, then run:
 
 ```powershell
-python .\src\baselines.py --load-leveling 70 --topology .\configs\two_transformers.json
+python .\src\baselines.py --load-leveling 70
 ```
 
-The topology assigns five chargers to each 100 kW transformer. The 70 kW
-target applies to the whole site. MPC enforces each transformer's limits
-individually, and trajectory logs include individual power and limits.
-Results go under `results/load_leveling/two_transformers/`. The same
-`--topology` option is available on `src/run_mpc.py`.
+The 70 kW target applies to the whole site. MPC enforces each transformer’s
+limits individually. Results go under `results/load_leveling/`.
+Both baseline and MPC runners accept `--topology` for custom layouts.
+See the [MPC audit](docs/mpc_audit.md) for the original design rationale.
 
 Run from the project folder:
 
