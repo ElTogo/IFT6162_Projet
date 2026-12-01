@@ -8,7 +8,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from mpc import LoadLevelingMPC
 from mpc_teacher import MPCTeacher
-from observations import OBSERVATION_SIZE, encode_observation
+from observations import HORIZON, OBSERVATION_SIZE, encode_observation
 
 
 class ObservationTests(unittest.TestCase):
@@ -39,7 +39,7 @@ class ObservationTests(unittest.TestCase):
     def test_shape_order_and_mask(self):
         observation = encode_observation(self.env, 70)
         self.assertEqual(observation.shape, (OBSERVATION_SIZE,))
-        self.assertEqual(OBSERVATION_SIZE, 116)
+        self.assertEqual(OBSERVATION_SIZE, 106 + HORIZON)
         self.assertTrue(np.isfinite(observation).all())
         slots = observation[:100].reshape(10, 10)
         np.testing.assert_array_equal(slots[3], [1, 30, 50, 5, 40, 4, 11, 8, 22, 20])
@@ -47,7 +47,9 @@ class ObservationTests(unittest.TestCase):
         np.testing.assert_array_equal(np.flatnonzero(slots[:, 0]), [3, 8])
         self.assertFalse(slots[slots[:, 0] == 0].any())
         np.testing.assert_array_equal(observation[100:107], [0, 12, .25, 50, -100, 20, 90])
-        np.testing.assert_array_equal(observation[107:], np.arange(99, 90, -1))
+        active = min(self.env.simulation_length, HORIZON)
+        np.testing.assert_array_equal(observation[107:106 + active], np.arange(99, 100 - active, -1))
+        self.assertFalse(observation[106 + active:].any())
 
     def test_empty_lot_and_end_padding(self):
         for station in self.env.charging_stations:

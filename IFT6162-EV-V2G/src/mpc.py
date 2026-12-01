@@ -1,4 +1,4 @@
-"""Load-leveling MPC for the parking lot's single transformer."""
+"""Parking-lot MPC with site-wide tracking and local transformer limits."""
 
 from time import perf_counter
 
@@ -9,7 +9,7 @@ from observations import HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS, encode_ob
 
 
 class LoadLevelingMPC:
-    def __init__(self, target_kw, horizon=10, shortfall_weight=100):
+    def __init__(self, target_kw, horizon=HORIZON, shortfall_weight=100):
         if not 1 <= horizon <= HORIZON:
             raise ValueError(f"Use a horizon between 1 and {HORIZON}.")
         self.target_kw = target_kw
@@ -22,16 +22,33 @@ class LoadLevelingMPC:
     def action_from_observation(self, observation, tariffs=None):
         """Plan in kW, then return the first normalized action per charger."""
         observation = np.asarray(observation, dtype=float)
-        if observation.shape != (OBSERVATION_SIZE,) or not np.isfinite(observation).all():
+        if (observation.ndim != 1 or observation.size < OBSERVATION_SIZE
+                or not np.isfinite(observation).all()):
             raise ValueError("Expected one finite shared observation vector.")
         slots = observation[:SLOTS * SLOT_WIDTH].reshape(SLOTS, SLOT_WIDTH)
-        step, steps_left, dt, background, export_limit, ev_target = observation[-HORIZON-6:-HORIZON]
+        limit_start = OBSERVATION_SIZE - HORIZON
+        _, steps_left, dt, background, export_limit, ev_target = observation[
+            SLOTS * SLOT_WIDTH:limit_start
+        ]
         horizon = min(self.horizon, int(steps_left))
-        limits = observation[-HORIZON:]
+        first_transformer = np.r_[background, export_limit, observation[limit_start:OBSERVATION_SIZE]]
+        transformers = first_transformer[None, :]
+        assignments = np.zeros(SLOTS, dtype=int)
+        extension = observation[OBSERVATION_SIZE:]
+        if extension.size:
+            extra_limits = extension[SLOTS:]
+            if not extra_limits.size or extra_limits.size % (HORIZON + 2):
+                raise ValueError("Invalid multi-transformer observation length.")
+            transformers = np.vstack((transformers, extra_limits.reshape(-1, HORIZON + 2)))
+            mapping = extension[:SLOTS]
+            if np.any((mapping < 0) | (mapping >= len(transformers)) | (mapping != np.floor(mapping))):
+                raise ValueError("Invalid charger-to-transformer assignment.")
+            assignments = mapping.astype(int)
         action = np.zeros(SLOTS)
         connected = np.flatnonzero(slots[:, 0])
         if not connected.size:
-            feasible = export_limit <= background <= limits[0]
+            feasible = bool(np.all((transformers[:, 1] <= transformers[:, 0])
+                                   & (transformers[:, 0] <= transformers[:, 2])))
             self.last_solve = dict(status="idle" if feasible else "infeasible",
                                    solver_runtime_s=0.0, objective=None, infeasible=not feasible)
             return action
@@ -82,11 +99,16 @@ class LoadLevelingMPC:
             lhs.append(departure)
             rhs.append(current - target)
 
+        transformer_ports = [np.flatnonzero(assignments[connected] == i)
+                             for i in range(len(transformers))]
         for k in range(horizon):
             total = np.zeros(size)
             total[k:tracking_start:horizon] = 1
-            lhs.extend([total, -total])
-            rhs.extend([limits[k] - background, background - export_limit])
+            for data, ports in zip(transformers, transformer_ports, strict=True):
+                local = np.zeros(size)
+                local[ports * horizon + k] = 1
+                lhs.extend([local, -local])
+                rhs.extend([data[2 + k] - data[0], data[0] - data[1]])
             above, below = total.copy(), -total
             above[tracking_start + k] = below[tracking_start + k] = -1
             lhs.extend([above, below])

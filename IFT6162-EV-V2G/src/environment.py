@@ -3,13 +3,16 @@
 import csv
 import os
 import platform
+import json
 from datetime import timedelta, timezone
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 import ev2gym
 import numpy as np
+import yaml
 from ev2gym.models.ev2gym_env import EV2Gym
 from ev2gym.rl_agent.reward import profit_maximization
 from ev2gym.rl_agent.state import V2G_profit_max_loads
@@ -20,11 +23,29 @@ CONFIG = PROJECT / "configs" / "parking_lot.yaml"
 RESULTS = PROJECT / "results"
 
 
-def make_environment(seed):
+def make_environment(seed, topology=None):
+    if topology is not None:
+        topology = Path(topology).resolve()
+        with topology.open(encoding="utf-8") as file:
+            transformers = json.load(file)
+        config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+        config.update(
+            charging_network_topology=str(topology),
+            number_of_transformers=len(transformers),
+            number_of_charging_stations=sum(len(tr["charging_stations"]) for tr in transformers.values()),
+        )
+        with TemporaryDirectory() as directory:
+            config_path = Path(directory) / CONFIG.name
+            config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+            return _make_environment(seed, config_path)
+    return _make_environment(seed, CONFIG)
+
+
+def _make_environment(seed, config_path):
     # The example YAML refers to EV2Gym data using paths relative to its root.
     os.chdir(Path(ev2gym.__file__).resolve().parents[1])
     return EV2Gym(
-        config_file=str(CONFIG),
+        config_file=str(config_path),
         seed=seed,
         state_function=V2G_profit_max_loads,
         reward_function=profit_maximization,
@@ -45,11 +66,12 @@ def apply_hydro_demand(env):
         end = interval.replace(minute=0) + timedelta(hours=1)
         demand.append(hourly[end.isoformat()])
 
-    transformer, = env.transformers
     demand = np.array(demand)
-    mean_kw = transformer.inflexible_load[:env.simulation_length].mean()
-    transformer.inflexible_load = mean_kw * demand / demand.mean()
-    transformer.inflexible_load_forecast.fill(mean_kw)
+    demand /= demand.mean()
+    for transformer in env.transformers:
+        mean_kw = transformer.inflexible_load[:env.simulation_length].mean()
+        transformer.inflexible_load = mean_kw * demand
+        transformer.inflexible_load_forecast.fill(mean_kw)
 
 
 def main():

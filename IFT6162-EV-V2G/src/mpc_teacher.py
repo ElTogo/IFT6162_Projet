@@ -11,7 +11,7 @@ class MPCTeacher(LoadLevelingMPC):
 
     def get_action(self, observation):
         if self.objective == "cost":
-            if len(observation) != OBSERVATION_SIZE + 2:
+            if len(observation) < OBSERVATION_SIZE + 2:
                 raise ValueError("Cost mode needs the shared vector plus current buy and sell tariffs.")
             return self.action_from_observation(observation[:-2], tariffs=observation[-2:])
         return self.action_from_observation(observation)

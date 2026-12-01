@@ -4,7 +4,7 @@ import numpy as np
 
 
 SLOTS = 10
-HORIZON = 10
+HORIZON = 96    #24 hours
 SLOT_WIDTH = 10
 OBSERVATION_SIZE = SLOTS * SLOT_WIDTH + 6 + HORIZON
 
@@ -13,13 +13,12 @@ def encode_observation(env, target_kw):
     """Return the fixed-width float64 vector documented in feature_schema.md."""
     stations = env.charging_stations
     if len(stations) != SLOTS or any(cs.n_ports != 1 for cs in stations):
-        raise ValueError("The schema requires 10 charging stations with one port each.")
+        raise ValueError(f"The schema requires {SLOTS} charging stations with one port each.")
 
     step = env.current_step
     steps_left = env.simulation_length - step
     if steps_left <= 0:
         raise ValueError("Encode observations before an episode ends.")
-    transformer, = env.transformers
     slots = np.zeros((SLOTS, SLOT_WIDTH))
     for i, station in enumerate(stations):
         ev = station.evs_connected[0]
@@ -37,14 +36,21 @@ def encode_observation(env, target_kw):
         )
 
     horizon = min(steps_left, HORIZON)
-    limits = np.zeros(HORIZON)
-    limits[:horizon] = transformer.get_power_limits(step, horizon)
-    limits[0] = transformer.max_power[step]
-    background_kw = transformer.inflexible_load[step] + transformer.solar_power[step]
-    ev_power_target_kw = target_kw - background_kw
-    context = (step, steps_left, env.timescale / 60, background_kw,
-               transformer.min_power[step], ev_power_target_kw)
-    observation = np.concatenate((slots.ravel(), context, limits))
+    transformers = np.zeros((len(env.transformers), HORIZON + 2))
+    for data, transformer in zip(transformers, env.transformers, strict=True):
+        data[0] = transformer.inflexible_load[step] + transformer.solar_power[step]
+        data[1] = transformer.min_power[step]
+        data[2:2 + horizon] = transformer.get_power_limits(step, horizon)
+        data[2] = transformer.max_power[step]
+    background, export_limit, *limits = transformers[0]
+    ev_power_target_kw = target_kw - transformers[:, 0].sum()
+    context = (step, steps_left, env.timescale / 60, background,
+               export_limit, ev_power_target_kw)
+    parts = [slots.ravel(), context, limits]
+    if len(transformers) > 1:
+        parts.extend(([station.connected_transformer for station in stations],
+                      transformers[1:].ravel()))
+    observation = np.concatenate(parts)
     if not np.isfinite(observation).all():
         raise ValueError("Observation contains a missing or non-finite value.")
     return observation

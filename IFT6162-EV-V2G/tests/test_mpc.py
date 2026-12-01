@@ -40,6 +40,26 @@ class MPCTests(unittest.TestCase):
         action = self.teacher.get_action(self.obs)
         self.assertAlmostEqual(action[2], 2 / 20)  # Room for 0.5 kWh.
 
+    def test_spare_capacity_on_another_transformer_cannot_serve_departure(self):
+        self.slot[4:6] = [27.5, 1]
+        self.obs[-HORIZON] = 50
+        mapping = np.zeros(SLOTS)
+        mapping[5:] = 1
+        second = np.r_[0, -100, np.full(HORIZON, 100)]
+        observation = np.r_[self.obs, mapping, second]
+        np.testing.assert_array_equal(self.teacher.get_action(observation), np.zeros(SLOTS))
+        self.assertEqual(self.teacher.last_solve["status"], "optimal")
+        self.assertAlmostEqual(self.teacher.last_solve["objective"], 250)
+        observation[OBSERVATION_SIZE + 2] = 1
+        self.assertAlmostEqual(self.teacher.get_action(observation)[2], 10 / 20)
+
+    def test_announced_derating_applies_to_the_assigned_transformer(self):
+        self.slot[4] = 27.5
+        mapping = np.ones(SLOTS)
+        second = np.r_[50, -100, 100, 50, np.zeros(HORIZON - 2)]
+        observation = np.r_[self.obs, mapping, second]
+        self.assertAlmostEqual(self.teacher.get_action(observation)[2], 10 / 20)
+
     def test_discharge_respects_reserve_and_direction_rating(self):
         self.slot[1:5] = [25, 40, 24, 24]
         self.obs[105] = -30

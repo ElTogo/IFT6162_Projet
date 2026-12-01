@@ -1,9 +1,10 @@
 # B-M1 feature and action schema for constant grid demand
 
 `encode_observation(env, target_kw)` returns a flat NumPy `float64` array
-of **116 values** before the action is applied. It directly feeds
+of **202 values** for one transformer with the current 96-step horizon.
+It directly feeds
 `LoadLevelingMPC.action_from_observation(observation)` and is the input
-contract for the MLP and the MPC demonstration dataset. Scaling is identity
+contract for the single-transformer MLP and MPC demonstration dataset. Scaling is identity
 for every field. If training later standardizes inputs, fit those statistics
 on training episodes and apply them at the model boundary.
 
@@ -34,20 +35,25 @@ when an EV leaves or arrives.
 | 100 | Current step | steps | `env.current_step`, zero-based |
 | 101 | Steps left in episode | steps | Simulation length minus current step, including current step |
 | 102 | Step duration | h | Configured EV2Gym minutes divided by 60 |
-| 103 | Current net background power | kW | Current scaled Hydro-Québec replay load plus signed PV |
-| 104 | Current lower transformer power bound | kW | Current `transformer.min_power`; MPC holds it constant |
-| 105 | Requested net EV power to hit the grid target | kW | Fixed scenario target minus current net background power |
-| 106–115 | Upper transformer power bounds, current through nine steps ahead | kW | Current measured cap, then EV2Gym's announced-limit API. Zero padding after episode end. |
+| 103 | Current net background power for transformer 0 | kW | Current scaled Hydro-Québec replay load plus signed PV |
+| 104 | Current lower power bound for transformer 0 | kW | Current `transformer.min_power`, held constant across the horizon |
+| 105 | Requested net EV power to hit the site target | kW | Site target minus the sum of current net background powers |
+| 106–201 | Upper power bounds for transformer 0 | kW | Current measured cap, then EV2Gym's announced-limit API. Zero padding after episode end. |
+
+With multiple transformers, the encoder appends ten zero-based transformer
+indices in charger order, then one block per additional transformer in
+simulator order. Each block contains current net background power, current
+export floor, and 96 import ceilings. Cost mode appends the buy and sell
+tariffs after the complete observation.
 
 ## Information and action contract
 
 The provincial Hydro-Québec trace supplies the shape of the simulated local
-load. The fixed target is for the parking-lot transformer. A positive
+load. The fixed target is for the whole parking lot. A positive
 value at index 105 calls for net EV charging and a negative value calls
 for net discharge. This value is a tracking goal. The MPC constrains its
 requests using charger limits, available battery energy, and transformer
-limits, and penalizes departure shortfall. The vector stays at 116 values.
-Regenerate any vectors saved under the earlier definition of index 105.
+limits, and penalizes departure shortfall.
 
 - The experiment assumes each EV communicates its departure time and target
   when it connects. If those fields are unavailable in a different setup,
@@ -64,7 +70,8 @@ Regenerate any vectors saved under the earlier definition of index 105.
 
 ## Handoff example for Teammate A
 
-These values come from seed 42 of the Hydro-Québec replay at a 70 kW
+These historical values use the earlier ten-step horizon. They come from
+seed 42 of the Hydro-Québec replay at a 70 kW
 target. The upstream observation had 82 values at reset and at step 32.
 The shared encoder produced 116 finite values at both. Numbers below are
 rounded for display. Use the full-precision encoder output for labels.

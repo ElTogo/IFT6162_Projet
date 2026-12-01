@@ -6,6 +6,20 @@ from statistics import mean, pstdev
 from pathlib import Path
 
 
+def transformer_measurements(transformers, step, dt):
+    """Record site-wide power and the measured limits of each transformer."""
+    powers = [float(tr.current_power) for tr in transformers]
+    limits = [float(tr.max_power[step]) for tr in transformers]
+    export_limits = [float(tr.min_power[step]) for tr in transformers]
+    return dict(
+        p_grid_kw=sum(powers), p_limit_kw=sum(limits),
+        transformer_power_kw=json.dumps(powers),
+        transformer_import_limit_kw=json.dumps(limits),
+        transformer_export_limit_kw=json.dumps(export_limits),
+        overload_kwh=dt * sum(max(0, power - limit) for power, limit in zip(powers, limits, strict=True)),
+    )
+
+
 def read_csv(path):
     with Path(path).open(newline="", encoding="utf-8") as file:
         return list(csv.DictReader(file))
@@ -38,7 +52,9 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
         return [float(row[key]) for row in rows] if all(row.get(key) not in (None, "") for row in rows) else None
 
     power, limit = values("p_grid_kw"), values("p_limit_kw")
-    excess = [max(0, p - cap) for p, cap in zip(power, limit)] if power and limit else None
+    overload = values("overload_kwh")
+    if overload is None and power and limit:
+        overload = [max(0, p - cap) * minutes / 60 for p, cap in zip(power, limit)]
     target = values("target_kw")
     latency = values("runtime_s")
     costs = values("net_energy_cost_eur")
@@ -51,7 +67,7 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
         ev.get("shortfall_kwh") is not None for ev in outcomes) else None
     degradation = rows[-1].get("battery_degradation")
     complete = str(rows[-1].get("terminated")).lower() == "true" and str(rows[-1].get("truncated")).lower() == "false"
-    overload_steps = sum(value > 0 for value in excess) if excess is not None else None
+    overload_steps = sum(value > 0 for value in overload) if overload is not None else None
 
     metrics = dict(
         controller=first["controller"], seed=int(first["seed"]), scenario=scenario,
@@ -60,7 +76,7 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
         mean_deviation_kw=mean(abs(p - t) for p, t in zip(power, target)) if power and target else None,
         peak_grid_kw=max(power) if power else None,
         grid_std_kw=pstdev(power) if power else None,
-        transformer_overload_kwh=sum(excess) * minutes / 60 if excess is not None else None,
+        transformer_overload_kwh=sum(overload) if overload is not None else None,
         overload_steps=overload_steps,
         overload_minutes=overload_steps * minutes if overload_steps is not None else None,
         net_energy_cost_eur=sum(costs) if costs is not None else None,

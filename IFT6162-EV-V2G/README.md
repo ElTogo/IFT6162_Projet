@@ -83,6 +83,18 @@ data/validation.npz`. Each NPZ needs `obs`, `action_mpc`, and one
 
 ## MPC integration tests
 
+To compare MPC with AFAP on two transformers, run from the project directory:
+
+```powershell
+python .\src\baselines.py --load-leveling 70 --topology .\configs\two_transformers.json
+```
+
+The topology assigns five chargers to each 100 kW transformer. The 70 kW
+target applies to the whole site. MPC enforces each transformer's limits
+individually, and trajectory logs include individual power and limits.
+Results go under `results/load_leveling/two_transformers/`. The same
+`--topology` option is available on `src/run_mpc.py`.
+
 Run from the project folder:
 
 ```powershell
