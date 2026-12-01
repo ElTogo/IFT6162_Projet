@@ -65,6 +65,16 @@ class ObservationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-finite"):
             encode_observation(self.env, 70)
 
+    def test_missing_departure_information_is_rejected(self):
+        self.ev.time_of_departure = None
+        with self.assertRaisesRegex(ValueError, "Connected charger 3 is missing"):
+            encode_observation(self.env, 70)
+
+    def test_missing_limit_steps_are_rejected(self):
+        self.env.transformers[0].get_power_limits = lambda step, horizon: [100]
+        with self.assertRaisesRegex(ValueError, "import limits"):
+            encode_observation(self.env, 70)
+
     def test_mpc_and_teacher_use_the_configured_station_count(self):
         self.env.charging_stations = self.env.charging_stations[:4]
         self.env.transformers.append(self.env.transformers[0])

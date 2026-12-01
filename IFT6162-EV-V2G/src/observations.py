@@ -30,12 +30,16 @@ def encode_observation(env, target_kw):
         ev = station.evs_connected[0]
         if ev is None:
             continue
+        departure = getattr(ev, "time_of_departure", None)
+        desired = getattr(ev, "desired_capacity", None)
+        if departure is None or desired is None:
+            raise ValueError(f"Connected charger {i} is missing a departure step or energy target.")
         charge_rating = station.get_max_power()
         discharge_rating = -station.get_min_power()
         discharge = np.minimum(discharge_rating, -ev.max_discharge_power)
         slots[i] = (
             1, ev.current_capacity, ev.battery_capacity, ev.min_battery_capacity,
-            ev.desired_capacity, ev.time_of_departure - step + 1,
+            desired, departure - step + 1,
             np.minimum(charge_rating, ev.max_ac_charge_power),
             discharge if env.config["v2g_enabled"] else 0,
             charge_rating, discharge_rating,
@@ -46,7 +50,10 @@ def encode_observation(env, target_kw):
     for data, transformer in zip(transformers, env.transformers, strict=True):
         data[0] = transformer.inflexible_load[step] + transformer.solar_power[step]
         data[1] = transformer.min_power[step]
-        data[2:2 + horizon] = transformer.get_power_limits(step, horizon)
+        announced_limits = np.asarray(transformer.get_power_limits(step, horizon), dtype=float)
+        if announced_limits.shape != (horizon,):
+            raise ValueError(f"Expected {horizon} transformer import limits from the announced-limit API.")
+        data[2:2 + horizon] = announced_limits
         data[2] = transformer.max_power[step]
     background, export_limit, *limits = transformers[0]
     ev_power_target_kw = target_kw - transformers[:, 0].sum()

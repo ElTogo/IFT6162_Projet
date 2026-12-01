@@ -29,7 +29,7 @@ def save_split(name, examples, data_root=PROJECT / "data"):
     folder.mkdir(exist_ok=True)
     np.savez_compressed(
         folder / "mpc.npz", obs=obs, action_mpc=actions, episode_id=episode_ids,
-        seed=seed, time_index=step, scenario_id=np.array([row["scenario"] for row in rows]),
+        seed=seed, time_index=step, scenario_id=np.array([row.get("scenario_id", row["scenario"]) for row in rows]),
         teacher_runtime_s=runtime,
     )
     print(f"{name}: {len(set(seed))} episodes, {len(rows)} rows.", flush=True)

@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from metrics import read_csv, summarize_episode, write_csv
+from metrics import measured_number, read_csv, summarize_episode, write_csv
 
 
 def save(figure, path):
@@ -24,23 +24,33 @@ def plot_power(rows, path):
     steps = [int(row["step"]) for row in rows]
     for key, label in [("p_grid_kw", "Grid power"), ("p_limit_kw", "Import limit"),
                        ("target_kw", "Grid target")]:
-        if all(row.get(key) not in (None, "") for row in rows):
-            ax.step(steps, [float(row[key]) for row in rows], where="post", label=label)
+        values = [measured_number(row.get(key)) for row in rows]
+        if any(value is not None for value in values):
+            ax.step(steps, np.asarray(values, dtype=float), where="post", label=label)
     ax.set(xlabel="Step", ylabel="Power (kW)")
-    ax.legend()
+    if ax.lines:
+        ax.legend()
+    else:
+        ax.text(0.5, 0.5, "Power measurements unavailable", ha="center", transform=ax.transAxes)
     save(fig, path)
 
 
 def plot_soc(rows, path):
     fig, ax = plt.subplots()
     steps = [int(row["step"]) for row in rows]
-    soc = np.array([json.loads(row["ev_soc"]) for row in rows], dtype=float)
-    for slot, samples in enumerate(soc.T):
-        if np.isfinite(samples).any():
-            ax.plot(steps, samples * 100, ".", label=f"Slot {slot}")
+    samples = [json.loads(row.get("ev_soc") or "null") for row in rows]
+    width = next((len(values) for values in samples if values is not None), 0)
+    if width:
+        soc = np.asarray([values if values is not None else [None] * width
+                          for values in samples], dtype=float)
+        for slot, values in enumerate(soc.T):
+            if np.isfinite(values).any():
+                ax.plot(steps, np.where(np.isfinite(values), values * 100, np.nan), ".", label=f"Slot {slot}")
     ax.set(xlabel="Step", ylabel="Battery SoC (%)", ylim=(0, 105))
     if ax.lines:
         ax.legend(ncol=2)
+    else:
+        ax.text(0.5, 0.5, "No occupied SoC samples available", ha="center", transform=ax.transAxes)
     save(fig, path)
 
 
@@ -60,10 +70,10 @@ def plot_summary(metrics, path):
 
 def plot_latency(rows, path):
     fig, ax = plt.subplots()
-    measured = [(int(row["step"]), 1000 * float(row["runtime_s"]))
-                for row in rows if row.get("runtime_s") not in (None, "")]
-    if measured:
-        ax.plot(*zip(*measured), linewidth=1)
+    measured = [measured_number(row.get("runtime_s")) for row in rows]
+    if any(value is not None for value in measured):
+        ax.plot([int(row["step"]) for row in rows], 1000 * np.asarray(measured, dtype=float),
+                linewidth=1, marker=".")
     else:
         ax.text(0.5, 0.5, "Decision latency unavailable", ha="center", transform=ax.transAxes)
     ax.set(xlabel="Step", ylabel="Decision latency (ms)")

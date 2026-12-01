@@ -1,4 +1,4 @@
-# B-M1 feature and action schema for constant grid demand
+# B-M1 load-leveling feature and action contract
 
 `encode_observation(env, target_kw)` returns a flat NumPy `float64` array
 of **202 values** for ten chargers and one transformer with the current
@@ -6,9 +6,7 @@ of **202 values** for ten chargers and one transformer with the current
 observation. The field indices below assume ten chargers.
 It directly feeds
 `LoadLevelingMPC.action_from_observation(observation)` and is the input
-contract for the single-transformer MLP and MPC demonstration dataset. Scaling is identity
-for every field. If training later standardizes inputs, fit those statistics
-on training episodes and apply them at the model boundary.
+contract for the single-transformer MLP and MPC demonstration dataset. The encoder uses identity scaling and converts the sample interval to hours. The loader converts features and labels to float32. The MLP standardizes features using training-only statistics stored in the checkpoint.
 
 ## Charger slots
 
@@ -60,7 +58,7 @@ limits, and penalizes departure shortfall.
 - The experiment assumes each EV communicates its departure time and target
   when it connects. If those fields are unavailable in a different setup,
   revise the schema or define an explicit estimator before generating labels.
-  Missing required fields stop encoding. Non-finite values are rejected.
+  Missing departure times or targets, incorrectly sized announced-limit sequences, and non-finite values stop encoding.
 - The MPC holds the current background power constant across its horizon.
   Future arrivals, realized prices, and realized future load or PV are
   excluded. Prices are absent because the current load-leveling objective
@@ -72,32 +70,35 @@ limits, and penalizes departure shortfall.
 
 ## Handoff example for Teammate A
 
-These historical values use the earlier ten-step horizon. They come from
-seed 42 of the Hydro-Québec replay at a 70 kW
-target. The upstream observation had 82 values at reset and at step 32.
-The shared encoder produced 116 finite values at both. Numbers below are
-rounded for display. Use the full-precision encoder output for labels.
+Seed 42 of the Hydro-Québec replay, 70 kW site target, 96-step horizon,
+with the teacher's first action applied at each step. The native EV2Gym
+observation had 82 values at reset and at step 32. The shared encoder
+returned 202 finite values at both and identical outputs when called
+twice on the same state. These examples are rounded for display.
 
-At reset all ten slots are zero. The context is
-`[0, 112, 0.25, 56.665760, -100, 13.334240]`, followed by ten import caps of
-100 kW. The teacher returns ten zero actions.
+At reset, all ten charger blocks are zero. The context is
+`[0, 112, 0.25, 56.665760, -100, 13.334240]`, followed by 96 import caps
+of 100 kW. The teacher returns ten zero actions.
 
-At step 32 the context is `[32, 80, 0.25, 40.712940, -100, 29.287060]`.
-The announced import caps show a reduction beginning in three steps.
+At step 32, the context is `[32, 80, 0.25, 40.712940, -100, 29.287060]`.
+Slots 2, 3, 5 and 6 are all zeros. The six occupied blocks are:
 
 ```text
-slot 0   [1, 35.41, 57.5, 5, 57.5, 13, 11, 11, 22.17025, 22.17025]
-slot 1   [1, 51.31, 57.5, 5, 57.5, 20, 11, 11, 22.17025, 22.17025]
-slot 4   [1, 47.36, 57.5, 5, 57.5, 10, 11, 11, 22.17025, 22.17025]
-slot 7   [1, 55.57, 57.5, 5, 57.5, 18, 11, 11, 22.17025, 22.17025]
-slot 8   [1, 74.23, 77.0, 5, 77.0, 17, 11, 11, 22.17025, 22.17025]
-slot 9   [1, 39.71, 46.3, 5, 46.3, 26, 7.4, 7.4, 22.17025, 22.17025]
-caps     [100, 100, 100, 74.755176, 74.755176, 74.755176, 74.755176, 100, 100, 100]
-action   [0.016238, 0, 0, 0, 0, 0, 0, 0, 0, 0.333781]
+slot 0   [1, 30.45, 57.5, 5, 57.5, 13, 11, 11, 22.17025, 22.17025]
+slot 1   [1, 45.66, 57.5, 5, 57.5, 20, 11, 11, 22.17025, 22.17025]
+slot 4   [1, 42.64, 57.5, 5, 57.5, 10, 11, 11, 22.17025, 22.17025]
+slot 7   [1, 49.69, 57.5, 5, 57.5, 18, 11, 11, 22.17025, 22.17025]
+slot 8   [1, 65.47, 77.0, 5, 77.0, 17, 11, 11, 22.17025, 22.17025]
+slot 9   [1, 40.64, 46.3, 5, 46.3, 26, 7.4, 7.4, 22.17025, 22.17025]
 ```
 
-Slots 2, 3, 5 and 6 are each ten zeros. For A-T2, first call
-`observation = encode_observation(env, target_kw)`, then
-`action = teacher.action_from_observation(observation)`. Save both
-before calling `env.step(action.copy())`, since EV2Gym can change the
-action array in place.
+Import caps at offsets 3 through 6 within the limit block are 74.755176
+kW. The other active caps are 100 kW. The last 16 entries are zero padding.
+The teacher returns ten zero actions at this step.
+
+For load-leveling demonstrations, compute
+`observation = encode_observation(env, target_kw)` and pass that same vector
+to `MPCTeacher().get_action(observation)`. Save the full-precision observation
+and action before calling `env.step(action.copy())`, since EV2Gym can change
+the action array in place. Use the episode ID to keep demonstration splits
+disjoint.

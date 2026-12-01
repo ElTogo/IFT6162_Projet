@@ -3,12 +3,11 @@
 from argparse import ArgumentParser
 from pathlib import Path
 from time import perf_counter
-import json
 
 import numpy as np
 
 from environment import RESULTS, apply_hydro_demand, make_environment
-from metrics import transformer_measurements, write_csv
+from metrics import record_step, summarize_episode, write_csv
 from mpc_teacher import MPCTeacher
 from observations import encode_observation
 
@@ -18,6 +17,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70):
     apply_hydro_demand(env)
     teacher = MPCTeacher(objective, station_count=len(env.charging_stations))
     for step in range(env.simulation_length):
+        decision_started = perf_counter()
         obs = encode_observation(env, target_kw)
         if objective == "cost":
             obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
@@ -26,18 +26,17 @@ def rollout(env, seed, objective="load_leveling", target_kw=70):
         elapsed = perf_counter() - started
         if not env.action_space.contains(action):
             raise RuntimeError(f"Invalid teacher action at step {step}.")
-        _, reward, terminated, truncated, stats = env.step(action.copy())
+        runtime = perf_counter() - decision_started
+        row = record_step(env, action, runtime, target_kw=target_kw if objective == "load_leveling" else None)
         yield obs, action, dict(
-            controller="mpc", seed=seed, scenario=f"hydro_quebec_{target_kw}kw", step=step,
+            controller="mpc", seed=seed, scenario="hydro_quebec",
+            **row,
+            scenario_id=f"hydro_quebec_{target_kw}kw",
             objective_mode=objective, teacher_runtime_s=elapsed, **teacher.last_solve,
-            actions=json.dumps(action.tolist()),
-            **transformer_measurements(env.transformers, step, env.timescale / 60), reward=reward,
-            terminated=terminated, truncated=truncated,
-            battery_degradation=stats.get("battery_degradation") if terminated else None,
         )
-        if terminated or truncated:
+        if row["terminated"] or row["truncated"]:
             break
-    if env.current_step != env.simulation_length or not terminated or truncated:
+    if env.current_step != env.simulation_length or not row["terminated"] or row["truncated"]:
         raise RuntimeError(f"Seed {seed} did not terminate normally.")
 
 
@@ -55,6 +54,7 @@ def main():
     results = RESULTS if args.topology is None else RESULTS / args.topology.stem
     results.mkdir(parents=True, exist_ok=True)
     write_csv(results / "mpc_smoke_test.csv", rows)
+    write_csv(results / "mpc_metrics.csv", [summarize_episode(rows)])
     keys = ("controller", "seed", "scenario", "step", "objective_mode", "teacher_runtime_s",
             "status", "solver_runtime_s", "objective", "infeasible")
     write_csv(results / "mpc_runtime.csv", [{key: row[key] for key in keys} for row in rows])

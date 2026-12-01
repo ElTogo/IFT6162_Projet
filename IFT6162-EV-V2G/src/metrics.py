@@ -2,6 +2,7 @@
 
 import csv
 import json
+from math import isfinite
 from statistics import mean, pstdev
 from pathlib import Path
 
@@ -18,6 +19,47 @@ def transformer_measurements(transformers, step, dt):
         transformer_export_limit_kw=json.dumps(export_limits),
         overload_kwh=dt * sum(max(0, power - limit) for power, limit in zip(powers, limits, strict=True)),
     )
+
+
+def record_step(env, action, runtime_s, *, target_kw=None):
+    """Apply one requested action and record the shared trajectory fields."""
+    step = env.current_step
+    dt = env.timescale / 60
+    stations = env.charging_stations
+    soc = [None if ev is None else float(ev.get_soc())
+           for station in stations for ev in station.evs_connected]
+    _, reward, terminated, truncated, stats = env.step(action.copy())
+    departures = [
+        dict(station=int(ev.location), arrival_step=int(ev.time_of_arrival),
+             satisfaction=float(ev.get_user_satisfaction()),
+             shortfall_kwh=float(max(0, ev.desired_capacity - ev.current_capacity)))
+        for ev in env.departing_evs
+    ]
+    grid = transformer_measurements(env.transformers, step, dt)
+    station_powers = [station.current_power_output for station in stations]
+    imported = sum(max(0, power) for power in station_powers) * dt
+    exported = sum(max(0, -power) for power in station_powers) * dt
+    buy = -env.charge_prices[0, step]
+    sell = env.discharge_prices[0, step]
+    return dict(
+        sample_period_minutes=env.timescale, step=step,
+        actions=json.dumps(action.tolist()), ev_soc=json.dumps(soc), **grid,
+        target_kw=target_kw, deviation_kw=None if target_kw is None else abs(grid["p_grid_kw"] - target_kw),
+        buy_price_eur_per_kwh=buy, sell_price_eur_per_kwh=sell,
+        ev_power_kw=env.current_power_usage[step], ev_import_kwh=imported, ev_export_kwh=exported,
+        net_energy_cost_eur=buy * imported - sell * exported, reward=reward,
+        departures=json.dumps(departures), evs_parked=env.current_evs_parked,
+        terminated=terminated, truncated=truncated, runtime_s=runtime_s,
+        battery_degradation=stats.get("battery_degradation") if terminated else None,
+    )
+
+
+def measured_number(value):
+    """Return a finite CSV measurement or None for an unavailable value."""
+    if value in (None, ""):
+        return None
+    number = float(value)
+    return number if isfinite(number) else None
 
 
 def read_csv(path):
@@ -39,33 +81,49 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
     first = rows[0]
     scenario = first.get("scenario") or scenario
     period = first.get("sample_period_minutes") or sample_period_minutes
-    if not scenario or period is None or float(period) <= 0:
+    minutes = measured_number(period)
+    if not scenario or minutes is None or minutes <= 0:
         raise ValueError("Provide the scenario and positive sample period for legacy logs.")
-    minutes = float(period)
     for step, row in enumerate(rows):
         if int(row["step"]) != step or any(row[k] != first[k] for k in ("controller", "seed")):
             raise ValueError("Expected a single episode with consecutive steps from zero.")
         if row.get("scenario") and row["scenario"] != scenario:
             raise ValueError("Scenario changed within the episode.")
+        if row.get("sample_period_minutes") not in (None, "") and measured_number(row["sample_period_minutes"]) != minutes:
+            raise ValueError("Sample period changed within the episode.")
 
     def values(key):
-        return [float(row[key]) for row in rows] if all(row.get(key) not in (None, "") for row in rows) else None
+        measurements = [measured_number(row.get(key)) for row in rows]
+        return measurements if all(value is not None for value in measurements) else None
 
     power, limit = values("p_grid_kw"), values("p_limit_kw")
     overload = values("overload_kwh")
-    if overload is None and power and limit:
-        overload = [max(0, p - cap) * minutes / 60 for p, cap in zip(power, limit)]
+    if overload is None:
+        if any("transformer_power_kw" in row or "transformer_import_limit_kw" in row for row in rows):
+            overload = []
+            for row in rows:
+                powers = json.loads(row.get("transformer_power_kw") or "[]")
+                caps = json.loads(row.get("transformer_import_limit_kw") or "[]")
+                if not powers or len(powers) != len(caps) or any(
+                    measured_number(value) is None for value in [*powers, *caps]
+                ):
+                    overload = None
+                    break
+                overload.append(sum(max(0, float(p) - float(cap)) for p, cap in zip(powers, caps)) * minutes / 60)
+        elif power and limit:
+            overload = [max(0, p - cap) * minutes / 60 for p, cap in zip(power, limit)]
     target = values("target_kw")
     latency = values("runtime_s")
     costs = values("net_energy_cost_eur")
     imported, exported = values("ev_import_kwh"), values("ev_export_kwh")
     rewards = values("reward")
     outcomes = [ev for row in rows for ev in json.loads(row["departures"])] if all(row.get("departures") for row in rows) else None
-    scores = [ev["satisfaction"] for ev in outcomes] if outcomes and all(
-        ev.get("satisfaction") is not None for ev in outcomes) else []
-    shortfall = sum(ev["shortfall_kwh"] for ev in outcomes) if outcomes is not None and all(
-        ev.get("shortfall_kwh") is not None for ev in outcomes) else None
-    degradation = rows[-1].get("battery_degradation")
+    scores = [measured_number(ev.get("satisfaction")) for ev in outcomes or ()]
+    if any(score is None for score in scores):
+        scores = []
+    deficits = [measured_number(ev.get("shortfall_kwh")) for ev in outcomes or ()]
+    shortfall = sum(deficits) if outcomes is not None and all(value is not None for value in deficits) else None
+    degradation = measured_number(rows[-1].get("battery_degradation"))
     complete = str(rows[-1].get("terminated")).lower() == "true" and str(rows[-1].get("truncated")).lower() == "false"
     overload_steps = sum(value > 0 for value in overload) if overload is not None else None
 
@@ -84,7 +142,7 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
         mean_departure_satisfaction=mean(scores) if scores else None,
         departure_target_met_pct=100 * mean(score == 1 for score in scores) if scores else None,
         total_departure_shortfall_kwh=shortfall,
-        battery_degradation=float(degradation) if degradation not in (None, "") else None,
+        battery_degradation=degradation,
         energy_charged_kwh=sum(imported) if imported is not None else None,
         energy_discharged_kwh=sum(exported) if exported is not None else None,
         total_reward=sum(rewards) if rewards is not None else None,
