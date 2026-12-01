@@ -1,7 +1,9 @@
 # B-M1 feature and action schema for constant grid demand
 
 `encode_observation(env, target_kw)` returns a flat NumPy `float64` array
-of **202 values** for one transformer with the current 96-step horizon.
+of **202 values** for ten chargers and one transformer with the current
+96-step horizon. Each additional charger adds ten values to the base
+observation. The field indices below assume ten chargers.
 It directly feeds
 `LoadLevelingMPC.action_from_observation(observation)` and is the input
 contract for the single-transformer MLP and MPC demonstration dataset. Scaling is identity
@@ -40,9 +42,9 @@ when an EV leaves or arrives.
 | 105 | Requested net EV power to hit the site target | kW | Site target minus the sum of current net background powers |
 | 106–201 | Upper power bounds for transformer 0 | kW | Current measured cap, then EV2Gym's announced-limit API. Zero padding after episode end. |
 
-With multiple transformers, the encoder appends ten zero-based transformer
-indices in charger order, then one block per additional transformer in
-simulator order. Each block contains current net background power, current
+With multiple transformers, the encoder appends one zero-based transformer
+index per charger in charger order, followed by one block per additional
+transformer in simulator order. Each block contains current net background power, current
 export floor, and 96 import ceilings. Cost mode appends the buy and sell
 tariffs after the complete observation.
 
@@ -63,7 +65,7 @@ limits, and penalizes departure shortfall.
   Future arrivals, realized prices, and realized future load or PV are
   excluded. Prices are absent because the current load-leveling objective
   uses target deviation and departure shortfall.
-- The output is ten actions in the same slot order. The bounds are
+- The output is one action per charger in the same slot order. The bounds are
   `[-1, 1]`. Positive requests charge, negative requests discharge, and
   zero requests idle. The MPC returns zero for unoccupied slots and
   normalizes kW by the charger rating for the selected direction.

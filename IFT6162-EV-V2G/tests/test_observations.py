@@ -8,7 +8,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from mpc import LoadLevelingMPC
 from mpc_teacher import MPCTeacher
-from observations import HORIZON, OBSERVATION_SIZE, encode_observation
+from observations import HORIZON, OBSERVATION_SIZE, base_observation_size, encode_observation
 
 
 class ObservationTests(unittest.TestCase):
@@ -64,6 +64,18 @@ class ObservationTests(unittest.TestCase):
         self.ev.max_ac_charge_power = np.nan
         with self.assertRaisesRegex(ValueError, "non-finite"):
             encode_observation(self.env, 70)
+
+    def test_mpc_and_teacher_use_the_configured_station_count(self):
+        self.env.charging_stations = self.env.charging_stations[:4]
+        self.env.transformers.append(self.env.transformers[0])
+        for i, station in enumerate(self.env.charging_stations):
+            station.connected_transformer = i % 2
+        observation = encode_observation(self.env, 120)
+        self.assertEqual(observation.size, base_observation_size(4) + 4 + HORIZON + 2)
+        action = LoadLevelingMPC(120).get_action(self.env)
+        self.assertEqual(action.shape, (4,))
+        self.assertGreater(action[3], 0)
+        np.testing.assert_array_equal(action, MPCTeacher(station_count=4).get_action(observation))
 
     def test_target_gap_drives_charging_and_discharging(self):
         self.env.charging_stations[8].evs_connected[0] = None

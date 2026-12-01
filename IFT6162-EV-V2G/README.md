@@ -83,6 +83,13 @@ data/validation.npz`. Each NPZ needs `obs`, `action_mpc`, and one
 
 ## MPC integration tests
 
+To vary the size of a site with identical transformers, edit
+`number_of_charging_stations` (total across the site) and
+`number_of_transformers` in `configs/parking_lot.yaml`. With
+`simulate_grid: False` and `charging_network_topology: None`, EV2Gym uses
+`transformer.max_power` for each transformer and assigns chargers
+round-robin. The MPC and AFAP comparison use the configured station count.
+
 To compare MPC with AFAP on two transformers, run from the project directory:
 
 ```powershell

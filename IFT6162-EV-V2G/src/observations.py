@@ -3,23 +3,29 @@
 import numpy as np
 
 
-SLOTS = 10
+SLOTS = 10  # Fixed input schema for the existing imitation policy.
 HORIZON = 96    #24 hours
 SLOT_WIDTH = 10
-OBSERVATION_SIZE = SLOTS * SLOT_WIDTH + 6 + HORIZON
+
+
+def base_observation_size(station_count):
+    return station_count * SLOT_WIDTH + 6 + HORIZON
+
+
+OBSERVATION_SIZE = base_observation_size(SLOTS)
 
 
 def encode_observation(env, target_kw):
-    """Return the fixed-width float64 vector documented in feature_schema.md."""
+    """Return a flat float64 vector for the configured parking-lot layout."""
     stations = env.charging_stations
-    if len(stations) != SLOTS or any(cs.n_ports != 1 for cs in stations):
-        raise ValueError(f"The schema requires {SLOTS} charging stations with one port each.")
+    if not stations or any(cs.n_ports != 1 for cs in stations):
+        raise ValueError("The MPC requires at least one charging station and one port per station.")
 
     step = env.current_step
     steps_left = env.simulation_length - step
     if steps_left <= 0:
         raise ValueError("Encode observations before an episode ends.")
-    slots = np.zeros((SLOTS, SLOT_WIDTH))
+    slots = np.zeros((len(stations), SLOT_WIDTH))
     for i, station in enumerate(stations):
         ev = station.evs_connected[0]
         if ev is None:

@@ -10,13 +10,13 @@ import numpy as np
 from environment import RESULTS, apply_hydro_demand, make_environment
 from metrics import transformer_measurements, write_csv
 from mpc_teacher import MPCTeacher
-from observations import SLOTS, encode_observation
+from observations import encode_observation
 
 
 def rollout(env, seed, objective="load_leveling", target_kw=70):
     env.reset(seed=seed)
     apply_hydro_demand(env)
-    teacher = MPCTeacher(objective)
+    teacher = MPCTeacher(objective, station_count=len(env.charging_stations))
     for step in range(env.simulation_length):
         obs = encode_observation(env, target_kw)
         if objective == "cost":
@@ -24,7 +24,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70):
         started = perf_counter()
         action = teacher.get_action(obs)
         elapsed = perf_counter() - started
-        if action.shape != (SLOTS,) or not env.action_space.contains(action):
+        if not env.action_space.contains(action):
             raise RuntimeError(f"Invalid teacher action at step {step}.")
         _, reward, terminated, truncated, stats = env.step(action.copy())
         yield obs, action, dict(
