@@ -80,3 +80,16 @@ training-set normalization with its weights.
 Once MPC labels exist, pass `--train data/train.npz --validation
 data/validation.npz`. Each NPZ needs `obs`, `action_mpc`, and one
 `episode_id` per row. The loader rejects episode IDs shared across splits.
+
+## MPC integration tests
+
+Run from the project folder:
+
+```powershell
+conda run -n IFT6162 python -B -s -m unittest discover -s tests -p test_system.py -v
+```
+
+The suite runs full EV2Gym episodes on the Hydro-Québec replay, compares
+AFAP with load-leveling MPC, checks cost-mode solver diagnostics, and
+trains and reloads a small policy from real teacher labels. Its plots,
+datasets, and checkpoint are written to temporary folders.

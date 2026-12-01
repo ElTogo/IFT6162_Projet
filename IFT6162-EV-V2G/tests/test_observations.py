@@ -7,6 +7,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from mpc import LoadLevelingMPC
+from mpc_teacher import MPCTeacher
 from observations import OBSERVATION_SIZE, encode_observation
 
 
@@ -82,3 +83,26 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(action.shape, (10,))
         self.assertTrue(np.all(np.abs(action) <= 1))
         self.assertFalse(action[[0, 1, 2, 4, 5, 6, 7, 9]].any())
+
+    def test_teacher_caps_and_infeasibility(self):
+        teacher = MPCTeacher()
+        transformer = self.env.transformers[0]
+        transformer.max_power[0] = 55
+        observation = encode_observation(self.env, 70)
+        action = teacher.get_action(observation)
+        self.assertEqual(teacher.last_solve["status"], "optimal")
+        self.assertAlmostEqual(sum(np.where(action >= 0, 22, 20) * action), 5)
+        transformer.max_power[0] = 10
+        action = teacher.get_action(encode_observation(self.env, 70))
+        self.assertTrue(teacher.last_solve["infeasible"])
+        np.testing.assert_array_equal(action, np.zeros(10))
+
+    def test_cost_teacher_charges_to_departure_requirement(self):
+        self.env.charging_stations[8].evs_connected[0] = None
+        self.ev.desired_capacity = 31
+        self.ev.time_of_departure = 0
+        observation = np.append(encode_observation(self.env, 70), [0.3, 0.1])
+        teacher = MPCTeacher("cost")
+        action = teacher.get_action(observation)
+        self.assertAlmostEqual(action[3], 4 / 22)
+        self.assertAlmostEqual(teacher.last_solve["objective"], 0.300001)
