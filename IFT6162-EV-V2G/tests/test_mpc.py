@@ -58,6 +58,12 @@ class MPCTests(unittest.TestCase):
                              (at, 120), (at + hour, 1000)], 60)
         np.testing.assert_allclose(hydro.forecast(at, 2, 60), [120, 150 + 20 * np.exp(-0.25)])
 
+    def test_hard_departure_preserves_available_reserve_at_peak(self):
+        teacher = MPCTeacher("grid_peak", hard_departure=True)
+        self.obs[2 * SLOT_WIDTH + 4] = 24
+        observation = np.r_[self.obs, 2, 0, -1, np.zeros(HORIZON - 2)]
+        self.assertAlmostEqual(teacher.get_action(observation)[2], -4 / 16)
+
     def test_spare_capacity_on_another_transformer_cannot_serve_departure(self):
         self.slot[4:6] = [27.5, 1]
         self.obs[-HORIZON] = 50

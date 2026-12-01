@@ -148,11 +148,15 @@ episode. Positive `peak_reduction_kw` indicates a modeled reduction.
 ### Weekday commuter scenario
 
 Add `--commute` to the grid peak MPC, dataset generator, or policy runner.
-Each replay has one EV per port from 09:00 to 17:00 on weekdays with a full
-shift inside the episode. Each driver's seeded arrival energy is home
-battery energy (55–90% SoC) minus an outbound trip (10–35 km at
-0.16–0.24 kWh/km). The departure target restores at least the arrival
-energy and covers the return trip plus a reserve of at least 20% SoC.
+The scenario assumes one paid participant per port on weekdays. Vehicles
+charge to 100% at home and use a uniformly sampled 1–20 kWh on the outbound
+trip. Plug-in and departure times are sampled on the simulation time grid
+from 07:00–09:00 and 15:00–18:00 Québec time, respectively. Each driver
+requires at least 70% SoC at departure. The MPC honors this as a hard
+constraint and protects energy already at the floor. The policy filters
+discharge to preserve the floor and uses the MPC when an EV needs to
+recover from below 70%. Participation assumes remuneration without
+modeling a payment amount or billing.
 
 ```powershell
 conda run -n IFT6162 python -s src/run_mpc.py --objective grid_peak --commute --seed 123 --archive data/hydro_quebec_archive.csv

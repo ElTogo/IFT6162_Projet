@@ -5,10 +5,11 @@ from observations import SLOTS, base_observation_size
 
 
 class MPCTeacher(LoadLevelingMPC):
-    def __init__(self, objective="load_leveling", *, station_count=SLOTS):
+    def __init__(self, objective="load_leveling", *, station_count=SLOTS, hard_departure=False):
         super().__init__(target_kw=70)
         self.objective = objective
         self.station_count = station_count
+        self.hard_departure = hard_departure
 
     def get_action(self, observation):
         if self.objective == "cost":
@@ -18,5 +19,6 @@ class MPCTeacher(LoadLevelingMPC):
                 observation[:-2], tariffs=observation[-2:], station_count=self.station_count
             )
         return self.action_from_observation(
-            observation, station_count=self.station_count, grid_peak=self.objective == "grid_peak"
+            observation, station_count=self.station_count, grid_peak=self.objective == "grid_peak",
+            hard_departure=self.hard_departure,
         )

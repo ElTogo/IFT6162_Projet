@@ -13,6 +13,7 @@ from hydro_demand import HydroDemand, QUEBEC
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from mpc_teacher import MPCTeacher
 from observations import encode_observation
+from safety_filter import filter_action
 
 
 def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, commute=False):
@@ -23,7 +24,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
     else:
         hydro = None
         apply_hydro_demand(env)
-    teacher = MPCTeacher(objective, station_count=len(env.charging_stations))
+    teacher = MPCTeacher(objective, station_count=len(env.charging_stations), hard_departure=commute)
     mode = "grid_peak_commute" if commute else "grid_peak"
     if commute:
         apply_commute(env, seed)
@@ -34,6 +35,8 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
             obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
         started = perf_counter()
         action = teacher.get_action(obs)
+        if commute and not teacher.last_solve["infeasible"]:
+            action, _ = filter_action(env, action, protect_departure=True)
         elapsed = perf_counter() - started
         if not env.action_space.contains(action):
             raise RuntimeError(f"Invalid teacher action at step {step}.")
@@ -58,7 +61,7 @@ def main():
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--objective", choices=("cost", "load_leveling", "grid_peak"), default="cost")
     parser.add_argument("--topology", type=Path, help="EV2Gym charging-network topology JSON.")
-    parser.add_argument("--commute", action="store_true", help="Use weekday 9–17 commuter sessions.")
+    parser.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Hydro-Québec historical CSV for grid peak replay.")
     source.add_argument("--live", action="store_true", help="Start a grid peak simulation from the live feed.")

@@ -11,7 +11,7 @@ from observations import charger_power_limits
 ACTION_SCALE = 100_000
 
 
-def filter_action(env, raw_action):
+def filter_action(env, raw_action, *, protect_departure=False):
     """Return a filtered action and CSV-ready intervention diagnostics.
 
     Clip to connected EV capabilities, then scale the binding direction
@@ -44,6 +44,9 @@ def filter_action(env, raw_action):
             station, ev, env.config["v2g_enabled"]
         )
         power, rating = (charge, charge_rating) if request > 0 else (discharge, discharge_rating)
+        if protect_departure and request < 0:
+            headroom = max(0, ev.current_capacity - ev.desired_capacity)
+            power = min(power, headroom / (env.timescale / 60))
         if not np.isfinite([power, rating]).all() or not 0 <= power <= rating:
             raise ValueError(f"Invalid power capability for charger {i}.")
         if rating == 0:

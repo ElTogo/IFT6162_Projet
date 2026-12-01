@@ -27,7 +27,10 @@ def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False):
     for step in range(env.simulation_length):
         started = perf_counter()
         observation = encode_observation(env, target_kw, hydro=hydro)
-        action, diagnostics = policy.action_for_observation(env, observation)
+        if commute:
+            action, diagnostics = policy.action_for_observation(env, observation, commute=True)
+        else:
+            action, diagnostics = policy.action_for_observation(env, observation)
         if not env.action_space.contains(action):
             raise RuntimeError(f"Invalid filtered policy action at step {step}.")
         runtime = perf_counter() - started

@@ -24,7 +24,7 @@
   "feature_schema_sha256": "3183296c28c8bb3c4520a7a641928ec121c637152f1ba132f62e45404eaaadb7",
   "train": {
     "path": "data\\grid_peak_commute\\train\\mpc.npz",
-    "sha256": "94bc3224f53ac6873910f1aafbd40903a7d2121cb9a9e8d08c99f75a2f226aad",
+    "sha256": "f0dfac48f9b3d5b6a205555b4a2d881700651daf319bc4829f24f27101d5ad22",
     "rows": 1904,
     "episode_ids": [
       "hydro_quebec_100",
@@ -86,7 +86,7 @@
   },
   "validation": {
     "path": "data\\grid_peak_commute\\val\\mpc.npz",
-    "sha256": "39e1bf8802b7d76958046c59cbcd3eca5d59be71e7bcec6726677061c2eaa8aa",
+    "sha256": "835314583f43fb4c0037c1c64711fb175a12f220270142f2390702f8d014c93e",
     "rows": 336,
     "episode_ids": [
       "hydro_quebec_117",
@@ -104,7 +104,7 @@
       119
     ]
   },
-  "epochs_run": 24,
-  "best_epoch": 12,
-  "best_validation_mse": 0.013383646495640278
+  "epochs_run": 46,
+  "best_epoch": 34,
+  "best_validation_mse": 0.004084612242877483
 }

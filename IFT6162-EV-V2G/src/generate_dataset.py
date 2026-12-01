@@ -43,7 +43,7 @@ def save_split(name, examples, data_root=PROJECT / "data"):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="Historical CSV. Enables provincial grid peak labels.")
-    parser.add_argument("--commute", action="store_true", help="Use weekday 9–17 commuter sessions.")
+    parser.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
     args = parser.parse_args()
     if args.commute and args.archive is None:
         parser.error("--commute requires --archive.")

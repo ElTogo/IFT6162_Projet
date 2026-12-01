@@ -1,9 +1,12 @@
 """MLP that maps the shared observation to one normalized action per charger."""
 
+import json
+
 import torch
 from torch import nn
 
 from observations import OBSERVATION_SIZE, SLOTS, encode_observation
+from mpc_teacher import MPCTeacher
 from safety_filter import filter_action
 
 
@@ -27,17 +30,34 @@ class Policy(nn.Module):
     def forward(self, observation):
         return self.network((observation - self.mean) / self.scale)
 
-    def action_for_environment(self, env, target_kw=70, *, hydro=None):
+    def action_for_environment(self, env, target_kw=70, *, hydro=None, commute=False):
         """Return a filtered EV2Gym command and its intervention log."""
-        return self.action_for_observation(env, encode_observation(env, target_kw, hydro=hydro))
+        return self.action_for_observation(env, encode_observation(env, target_kw, hydro=hydro),
+                                           commute=commute)
 
     @torch.inference_mode()
-    def action_for_observation(self, env, observation):
+    def action_for_observation(self, env, observation, *, commute=False):
         """Filter the policy prediction for an already encoded observation."""
         if observation.shape != (self.mean.numel(),):
             raise ValueError("The environment does not match this policy's observation schema.")
         raw = self(torch.as_tensor(observation, dtype=self.mean.dtype, device=self.mean.device))
-        return filter_action(env, raw.cpu().numpy())
+        raw = raw.cpu().numpy()
+        if not commute:
+            return filter_action(env, raw)
+        recovering = any(ev is not None and ev.current_capacity < ev.desired_capacity
+                         for station in env.charging_stations for ev in station.evs_connected)
+        command = raw
+        if recovering:
+            teacher = MPCTeacher("grid_peak", station_count=len(env.charging_stations),
+                                 hard_departure=True)
+            command = teacher.get_action(observation)
+            if teacher.last_solve["infeasible"] or teacher.last_solve["objective"] is None:
+                raise RuntimeError("Could not plan a feasible commuter departure recovery.")
+        action, diagnostics = filter_action(env, command, protect_departure=True)
+        diagnostics["raw_action"] = json.dumps(raw.tolist())
+        diagnostics["filter_intervened"] = bool(recovering or diagnostics["filter_intervened"])
+        diagnostics["departure_recovery_mpc"] = recovering
+        return action, diagnostics
 
 
 def load_policy(path):

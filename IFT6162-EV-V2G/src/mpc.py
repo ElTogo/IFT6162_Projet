@@ -22,7 +22,7 @@ class LoadLevelingMPC:
         )
 
     def action_from_observation(self, observation, tariffs=None, *, station_count=SLOTS,
-                                grid_peak=False):
+                                grid_peak=False, hard_departure=False):
         """Plan in kW, then return the first normalized action per charger."""
         observation = np.asarray(observation, dtype=float)
         base_size = base_observation_size(station_count)
@@ -99,7 +99,7 @@ class LoadLevelingMPC:
             bounds.extend([(-discharge, charge)] * active + [(0, 0)] * (horizon - active))
             energy = np.zeros(size)
             # If the EV arrives below its reserve, allow idle and prevent further depletion.
-            reserve = min(reserve, current)
+            reserve = min(max(reserve, desired) if hard_departure else reserve, current)
             for k in range(active):
                 index = j * horizon + k
                 energy[index] = dt
@@ -112,7 +112,11 @@ class LoadLevelingMPC:
                 rhs.extend([0, 0])
 
             # Leave enough energy to reach the target after the horizon at max charge.
-            target = desired - max(0, remaining - horizon) * charge * dt
+            # Allow for charging losses and charger command rounding when recovering the floor.
+            recovery_target = desired
+            if hard_departure and current < desired:
+                recovery_target = min(capacity, desired + 0.25)
+            target = recovery_target - max(0, remaining - horizon) * charge * dt
             departure = -energy
             departure[shortfall_start + j] = -1
             lhs.append(departure)
@@ -140,6 +144,8 @@ class LoadLevelingMPC:
                 rhs.extend([ev_target, -ev_target])
 
         bounds.extend([(0, None)] * (size - tracking_start))
+        if hard_departure:
+            bounds[shortfall_start:throughput_start] = [(0, 0)] * n
         if grid_peak:
             bounds[tracking_start] = (None, None)
             bounds[tracking_start + 1:shortfall_start] = [(0, 0)] * (horizon - 1)
