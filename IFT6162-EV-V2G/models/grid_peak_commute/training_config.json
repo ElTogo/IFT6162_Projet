@@ -1,0 +1,110 @@
+{
+  "seed": 42,
+  "max_epochs": 100,
+  "patience": 12,
+  "optimizer": "Adam",
+  "loss": "MSE",
+  "learning_rate": 0.001,
+  "batch_size": 256,
+  "hidden_layers": [
+    128,
+    128
+  ],
+  "hidden_activation": "ReLU",
+  "output_activation": "Tanh",
+  "observation_size": 299,
+  "action_size": 10,
+  "horizon_steps": 96,
+  "device": "cpu",
+  "torch_version": "2.9.1+cpu",
+  "manifest": {
+    "path": "C:\\Users\\aaaa\\OneDrive\\Ecole\\2026-3\\IFT6162\\IFT6162_Projet\\IFT6162-EV-V2G\\data\\manifest.md",
+    "sha256": "34b7b16dda343be553619ec84011a6194ce92df1e91c21ab9b18afc217eca4f5"
+  },
+  "feature_schema_sha256": "3183296c28c8bb3c4520a7a641928ec121c637152f1ba132f62e45404eaaadb7",
+  "train": {
+    "path": "data\\grid_peak_commute\\train\\mpc.npz",
+    "sha256": "94bc3224f53ac6873910f1aafbd40903a7d2121cb9a9e8d08c99f75a2f226aad",
+    "rows": 1904,
+    "episode_ids": [
+      "hydro_quebec_100",
+      "hydro_quebec_101",
+      "hydro_quebec_102",
+      "hydro_quebec_103",
+      "hydro_quebec_104",
+      "hydro_quebec_105",
+      "hydro_quebec_106",
+      "hydro_quebec_107",
+      "hydro_quebec_108",
+      "hydro_quebec_109",
+      "hydro_quebec_110",
+      "hydro_quebec_111",
+      "hydro_quebec_112",
+      "hydro_quebec_113",
+      "hydro_quebec_114",
+      "hydro_quebec_115",
+      "hydro_quebec_116"
+    ],
+    "scenarios": [
+      "hydro_quebec_grid_peak_commute_2019-04-22",
+      "hydro_quebec_grid_peak_commute_2020-03-23",
+      "hydro_quebec_grid_peak_commute_2020-07-13",
+      "hydro_quebec_grid_peak_commute_2020-10-29",
+      "hydro_quebec_grid_peak_commute_2021-02-18",
+      "hydro_quebec_grid_peak_commute_2021-06-10",
+      "hydro_quebec_grid_peak_commute_2021-09-27",
+      "hydro_quebec_grid_peak_commute_2022-01-17",
+      "hydro_quebec_grid_peak_commute_2022-08-25",
+      "hydro_quebec_grid_peak_commute_2022-12-15",
+      "hydro_quebec_grid_peak_commute_2023-04-06",
+      "hydro_quebec_grid_peak_commute_2023-07-24",
+      "hydro_quebec_grid_peak_commute_2024-03-04",
+      "hydro_quebec_grid_peak_commute_2024-06-20",
+      "hydro_quebec_grid_peak_commute_2025-01-30",
+      "hydro_quebec_grid_peak_commute_2025-05-19",
+      "hydro_quebec_grid_peak_commute_2025-09-08"
+    ],
+    "seeds": [
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116
+    ]
+  },
+  "validation": {
+    "path": "data\\grid_peak_commute\\val\\mpc.npz",
+    "sha256": "39e1bf8802b7d76958046c59cbcd3eca5d59be71e7bcec6726677061c2eaa8aa",
+    "rows": 336,
+    "episode_ids": [
+      "hydro_quebec_117",
+      "hydro_quebec_118",
+      "hydro_quebec_119"
+    ],
+    "scenarios": [
+      "hydro_quebec_grid_peak_commute_2019-01-02",
+      "hydro_quebec_grid_peak_commute_2019-08-12",
+      "hydro_quebec_grid_peak_commute_2022-05-09"
+    ],
+    "seeds": [
+      117,
+      118,
+      119
+    ]
+  },
+  "epochs_run": 24,
+  "best_epoch": 12,
+  "best_validation_mse": 0.013383646495640278
+}

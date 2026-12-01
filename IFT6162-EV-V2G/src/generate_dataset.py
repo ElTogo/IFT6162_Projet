@@ -43,12 +43,15 @@ def save_split(name, examples, data_root=PROJECT / "data"):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="Historical CSV. Enables provincial grid peak labels.")
+    parser.add_argument("--commute", action="store_true", help="Use weekday 9–17 commuter sessions.")
     args = parser.parse_args()
+    if args.commute and args.archive is None:
+        parser.error("--commute requires --archive.")
     hydro = HydroDemand.from_archive(args.archive.resolve()) if args.archive else None
     starts = {}
     data_root = PROJECT / "data"
     if hydro is not None:
-        data_root /= "grid_peak"
+        data_root /= "grid_peak_commute" if args.commute else "grid_peak"
         seeds = [seed for split in SPLITS.values() for seed in split]
         dates = hydro.replay_starts()
         if len(dates) < len(seeds):
@@ -67,7 +70,8 @@ def main():
                     episode = list(rollout(env, seed, target_kw=55 if seed % 2 == 0 else 70))
                 else:
                     env.sim_starting_date = starts[seed].replace(tzinfo=None)
-                    episode = list(rollout(env, seed, objective="grid_peak", hydro=hydro))
+                    episode = list(rollout(env, seed, objective="grid_peak", hydro=hydro,
+                                          commute=args.commute))
                 failures = [row["step"] for _, _, row in episode
                             if row["status"] not in ("optimal", "idle")]
                 if failures:

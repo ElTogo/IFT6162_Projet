@@ -123,10 +123,17 @@ def main():
         log = PROJECT / "results" / "dummy_training_log.csv"
     else:
         train, validation = load_datasets(args.train, args.validation)
+        train_meta = dataset_metadata(args.train)
+        validation_meta = dataset_metadata(args.validation)
         observation_size = train.tensors[0].shape[1]
         if observation_size == GRID_PEAK_SIZE:
-            models /= "grid_peak"
-            results /= "grid_peak"
+            scenarios = train_meta["scenarios"] + validation_meta["scenarios"]
+            commute = [name.startswith("hydro_quebec_grid_peak_commute_") for name in scenarios]
+            if any(commute) and not all(commute):
+                parser.error("Use commute labels in both splits, or in neither split.")
+            mode = "grid_peak_commute" if any(commute) else "grid_peak"
+            models /= mode
+            results /= mode
             models.mkdir(parents=True, exist_ok=True)
             results.mkdir(parents=True, exist_ok=True)
         checkpoint = models / "policy_best.pt"
@@ -138,7 +145,7 @@ def main():
             action_size=SLOTS, horizon_steps=HORIZON, device="cpu", torch_version=str(torch.__version__),
             manifest=dict(path=str(args.manifest), sha256=file_hash(args.manifest)),
             feature_schema_sha256=file_hash(PROJECT / "docs" / "feature_schema.md"),
-            train=dataset_metadata(args.train), validation=dataset_metadata(args.validation),
+            train=train_meta, validation=validation_meta,
         )
 
     train_batches = DataLoader(train, batch_size=256, shuffle=True)

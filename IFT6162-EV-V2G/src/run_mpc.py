@@ -6,6 +6,8 @@ from time import perf_counter
 
 import numpy as np
 
+from commute import apply_commute
+
 from environment import RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
@@ -13,7 +15,7 @@ from mpc_teacher import MPCTeacher
 from observations import encode_observation
 
 
-def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None):
+def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, commute=False):
     env.reset(seed=seed)
     if objective == "grid_peak":
         if hydro is None:
@@ -22,6 +24,9 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None):
         hydro = None
         apply_hydro_demand(env)
     teacher = MPCTeacher(objective, station_count=len(env.charging_stations))
+    mode = "grid_peak_commute" if commute else "grid_peak"
+    if commute:
+        apply_commute(env, seed)
     for step in range(env.simulation_length):
         decision_started = perf_counter()
         obs = encode_observation(env, target_kw, hydro=hydro)
@@ -38,7 +43,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None):
         yield obs, action, dict(
             controller="mpc", seed=seed, scenario="hydro_quebec",
             **row,
-            scenario_id=(f"hydro_quebec_grid_peak_{env.sim_starting_date.date()}" if hydro is not None
+            scenario_id=(f"hydro_quebec_{mode}_{env.sim_starting_date.date()}" if hydro is not None
                          else f"hydro_quebec_{target_kw}kw"),
             objective_mode=objective, teacher_runtime_s=elapsed, **teacher.last_solve,
         )
@@ -53,25 +58,31 @@ def main():
     parser.add_argument("--seed", type=int, default=43)
     parser.add_argument("--objective", choices=("cost", "load_leveling", "grid_peak"), default="cost")
     parser.add_argument("--topology", type=Path, help="EV2Gym charging-network topology JSON.")
+    parser.add_argument("--commute", action="store_true", help="Use weekday 9–17 commuter sessions.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Hydro-Québec historical CSV for grid peak replay.")
     source.add_argument("--live", action="store_true", help="Start a grid peak simulation from the live feed.")
     args = parser.parse_args()
     if (args.objective == "grid_peak") != bool(args.archive or args.live):
         parser.error("Grid peak mode requires either --archive or --live.")
+    if args.commute and args.objective != "grid_peak":
+        parser.error("--commute requires grid_peak mode.")
     hydro = HydroDemand.from_live() if args.live else None
     start = hydro.latest.astimezone(QUEBEC) if hydro is not None else None
     if args.archive:
         hydro = HydroDemand.from_archive(args.archive.resolve())
         start = hydro.replay_starts()[-1]
+    if args.commute and args.live:
+        start = start.replace(hour=5, minute=0)
     env = make_environment(args.seed, topology=args.topology, start=start)
     try:
-        rows = [row for _, _, row in rollout(env, args.seed, args.objective, hydro=hydro)]
+        rows = [row for _, _, row in rollout(env, args.seed, args.objective,
+                                             hydro=hydro, commute=args.commute)]
     finally:
         env.close()
     results = RESULTS if args.topology is None else RESULTS / args.topology.stem
     if hydro is not None:
-        results /= "grid_peak"
+        results /= "grid_peak_commute" if args.commute else "grid_peak"
     results.mkdir(parents=True, exist_ok=True)
     write_csv(results / "mpc_smoke_test.csv", rows)
     write_csv(results / "mpc_metrics.csv", [summarize_episode(rows)])

@@ -15,3 +15,5 @@ __pycache__/
 /data/hydro_quebec_archive.csv
 /data/grid_peak/
 /results/grid_peak/
+/data/grid_peak_commute/
+/results/grid_peak_commute/

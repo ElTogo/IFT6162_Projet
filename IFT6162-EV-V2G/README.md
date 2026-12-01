@@ -144,3 +144,24 @@ feed loader rejects stale data. Archive reports in `results/grid_peak/`
 compare the full-day provincial peak with and without the modeled fleet
 contribution, using hourly provincial averages and zero fleet power outside the
 episode. Positive `peak_reduction_kw` indicates a modeled reduction.
+
+### Weekday commuter scenario
+
+Add `--commute` to the grid peak MPC, dataset generator, or policy runner.
+Each replay has one EV per port from 09:00 to 17:00 on weekdays with a full
+shift inside the episode. Each driver's seeded arrival energy is home
+battery energy (55–90% SoC) minus an outbound trip (10–35 km at
+0.16–0.24 kWh/km). The departure target restores at least the arrival
+energy and covers the return trip plus a reserve of at least 20% SoC.
+
+```powershell
+conda run -n IFT6162 python -s src/run_mpc.py --objective grid_peak --commute --seed 123 --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/generate_dataset.py --commute --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/train.py --train data/grid_peak_commute/train/mpc.npz --validation data/grid_peak_commute/val/mpc.npz
+conda run -n IFT6162 python -s src/run_policy.py --commute --seed 123 --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/run_policy.py --commute --live
+```
+
+Commute data, checkpoints, and results use the `grid_peak_commute`
+subdirectory. The commuter live simulation starts at 05:00 Québec time
+on the snapshot date when the available feed covers that time.

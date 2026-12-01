@@ -8,6 +8,8 @@ from time import perf_counter
 import numpy as np
 import torch
 
+from commute import apply_commute
+
 from environment import PROJECT, RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
@@ -15,10 +17,12 @@ from observations import encode_observation
 from policy import load_policy
 
 
-def rollout(env, policy, seed, target_kw, *, hydro=None):
+def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False):
     env.reset(seed=seed)
     if hydro is None:
         apply_hydro_demand(env)
+    if commute:
+        apply_commute(env, seed)
     rows = []
     for step in range(env.simulation_length):
         started = perf_counter()
@@ -81,21 +85,27 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=121)
     parser.add_argument("--target-kw", type=float, default=70)
+    parser.add_argument("--commute", action="store_true", help="Use the commuter checkpoint and sessions.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
     source.add_argument("--live", action="store_true", help="Simulate the grid peak policy from a live snapshot.")
     args = parser.parse_args()
+    if args.commute and not (args.archive or args.live):
+        parser.error("--commute requires --archive or --live.")
     if not np.isfinite(args.target_kw):
         parser.error("The site target must be finite.")
     models = PROJECT / "models"
     results = RESULTS
     hydro, start = None, None
     if args.archive or args.live:
-        models /= "grid_peak"
-        results /= "grid_peak"
+        mode = "grid_peak_commute" if args.commute else "grid_peak"
+        models /= mode
+        results /= mode
         if args.live:
             hydro = HydroDemand.from_live()
             start = hydro.latest.astimezone(QUEBEC)
+            if args.commute:
+                start = start.replace(hour=5, minute=0)
         else:
             hydro = HydroDemand.from_archive(args.archive.resolve())
             start = hydro.replay_starts()[-1]
@@ -115,7 +125,7 @@ def main():
 
     env = make_environment(args.seed, start=start)
     try:
-        rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro)
+        rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute)
     finally:
         env.close()
     metrics = summarize_episode(rows)
