@@ -6,7 +6,7 @@ from time import perf_counter
 
 import numpy as np
 
-from commute import apply_commute
+from commute import apply_commute, commute_directory
 
 from environment import RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
@@ -16,7 +16,8 @@ from observations import encode_observation
 from safety_filter import filter_action
 
 
-def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, commute=False):
+def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, commute=False,
+            perfect_forecast=False, station_trace=False):
     env.reset(seed=seed)
     if objective == "grid_peak":
         if hydro is None:
@@ -30,7 +31,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
         apply_commute(env, seed)
     for step in range(env.simulation_length):
         decision_started = perf_counter()
-        obs = encode_observation(env, target_kw, hydro=hydro)
+        obs = encode_observation(env, target_kw, hydro=hydro, perfect_forecast=perfect_forecast)
         if objective == "cost":
             obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
         started = perf_counter()
@@ -42,7 +43,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
             raise RuntimeError(f"Invalid teacher action at step {step}.")
         runtime = perf_counter() - decision_started
         row = record_step(env, action, runtime, target_kw=target_kw if objective == "load_leveling" else None,
-                          hydro=hydro)
+                          hydro=hydro, station_trace=station_trace)
         yield obs, action, dict(
             controller="mpc", seed=seed, scenario="hydro_quebec",
             **row,
@@ -62,6 +63,7 @@ def main():
     parser.add_argument("--objective", choices=("cost", "load_leveling", "grid_peak"), default="cost")
     parser.add_argument("--topology", type=Path, help="EV2Gym charging-network topology JSON.")
     parser.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
+    parser.add_argument("--stations", type=int, help="Override the number of commuter stations.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Hydro-Québec historical CSV for grid peak replay.")
     source.add_argument("--live", action="store_true", help="Start a grid peak simulation from the live feed.")
@@ -70,6 +72,8 @@ def main():
         parser.error("Grid peak mode requires either --archive or --live.")
     if args.commute and args.objective != "grid_peak":
         parser.error("--commute requires grid_peak mode.")
+    if args.stations is not None and (args.stations < 1 or not args.commute or args.topology is not None):
+        parser.error("--stations requires --commute, a positive count, and the default topology.")
     hydro = HydroDemand.from_live() if args.live else None
     start = hydro.latest.astimezone(QUEBEC) if hydro is not None else None
     if args.archive:
@@ -77,7 +81,7 @@ def main():
         start = hydro.replay_starts()[-1]
     if args.commute and args.live:
         start = start.replace(hour=5, minute=0)
-    env = make_environment(args.seed, topology=args.topology, start=start)
+    env = make_environment(args.seed, topology=args.topology, start=start, stations=args.stations)
     try:
         rows = [row for _, _, row in rollout(env, args.seed, args.objective,
                                              hydro=hydro, commute=args.commute)]
@@ -85,7 +89,7 @@ def main():
         env.close()
     results = RESULTS if args.topology is None else RESULTS / args.topology.stem
     if hydro is not None:
-        results /= "grid_peak_commute" if args.commute else "grid_peak"
+        results /= commute_directory(len(env.charging_stations)) if args.commute else "grid_peak"
     results.mkdir(parents=True, exist_ok=True)
     write_csv(results / "mpc_smoke_test.csv", rows)
     write_csv(results / "mpc_metrics.csv", [summarize_episode(rows)])

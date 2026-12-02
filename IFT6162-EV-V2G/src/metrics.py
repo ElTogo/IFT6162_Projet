@@ -22,7 +22,7 @@ def transformer_measurements(transformers, step, dt):
     )
 
 
-def record_step(env, action, runtime_s, *, target_kw=None, hydro=None):
+def record_step(env, action, runtime_s, *, target_kw=None, hydro=None, station_trace=False):
     """Apply one requested action and record the shared trajectory fields."""
     step = env.current_step
     dt = env.timescale / 60
@@ -47,6 +47,8 @@ def record_step(env, action, runtime_s, *, target_kw=None, hydro=None):
                     quebec_demand_mw=demand,
                     quebec_with_fleet_mw=None if demand is None else demand + ev_power / 1000)
     station_powers = [station.current_power_output for station in stations]
+    if station_trace:
+        grid["station_power_kw"] = json.dumps([float(power) for power in station_powers])
     imported = sum(max(0, power) for power in station_powers) * dt
     exported = sum(max(0, -power) for power in station_powers) * dt
     buy = -env.charge_prices[0, step]

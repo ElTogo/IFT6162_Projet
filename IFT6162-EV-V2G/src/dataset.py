@@ -4,7 +4,7 @@ import numpy as np
 import torch
 from torch.utils.data import TensorDataset
 
-from observations import GRID_PEAK_SIZE, HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS
+from observations import HORIZON, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS, grid_peak_observation_size
 
 
 def load_datasets(train_path, validation_path):
@@ -18,9 +18,13 @@ def load_datasets(train_path, validation_path):
             episode_ids = data["episode_id"]
             seeds = data["seed"]
             steps = data["time_index"]
-        if obs.ndim != 2 or obs.shape[1] not in (OBSERVATION_SIZE, GRID_PEAK_SIZE) or not len(obs):
+        stations = actions.shape[1] if actions.ndim == 2 else 0
+        supported_widths = {grid_peak_observation_size(stations)}
+        if stations == SLOTS:
+            supported_widths.add(OBSERVATION_SIZE)
+        if obs.ndim != 2 or not len(obs) or not stations or obs.shape[1] not in supported_widths:
             raise ValueError(f"{path}: expected a supported observation schema.")
-        if actions.shape != (len(obs), SLOTS) or any(
+        if actions.shape != (len(obs), stations) or any(
             column.shape != (len(obs),) for column in (episode_ids, seeds, steps)
         ):
             raise ValueError(f"{path}: expected an action, episode ID, seed, and step per observation.")
@@ -28,8 +32,8 @@ def load_datasets(train_path, validation_path):
             raise ValueError(f"{path}: observations and actions must be finite.")
         if (np.abs(actions) > 1).any():
             raise ValueError(f"{path}: actions must be in [-1, 1].")
-        slot_end = SLOTS * SLOT_WIDTH
-        slots = obs[:, :slot_end].reshape(-1, SLOTS, SLOT_WIDTH)
+        slot_end = stations * SLOT_WIDTH
+        slots = obs[:, :slot_end].reshape(-1, stations, SLOT_WIDTH)
         occupancy = slots[:, :, 0]
         empty = occupancy == 0
         if (not np.isin(occupancy, (0, 1)).all() or slots[empty].any()
@@ -38,7 +42,8 @@ def load_datasets(train_path, validation_path):
         splits.append(TensorDataset(torch.from_numpy(obs), torch.from_numpy(actions)))
         episode_sets.append(set(episode_ids.tolist()))
         seed_sets.append(set(seeds.tolist()))
-    if splits[0].tensors[0].shape[1] != splits[1].tensors[0].shape[1]:
+    if any(left.shape[1] != right.shape[1] for left, right in
+           zip(splits[0].tensors, splits[1].tensors, strict=True)):
         raise ValueError("Train and validation observation schemas differ.")
     if episode_sets[0] & episode_sets[1]:
         raise ValueError("Train and validation episode IDs overlap.")

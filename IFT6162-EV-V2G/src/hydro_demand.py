@@ -88,6 +88,19 @@ class HydroDemand:
         # The archive reports the hourly mean at the end of its interval.
         return self.readings.get(self.floor(at) + self.interval)
 
+    def perfect_forecast(self, at, count, minutes):
+        """Return measured hourly averages for an offline archive replay."""
+        if self.interval != timedelta(hours=1):
+            raise ValueError("Perfect forecasts require historical hourly demand.")
+        values = []
+        for k in range(count):
+            stamp = at + timedelta(minutes=k * minutes)
+            value = self.realized(stamp)
+            if value is None:
+                raise ValueError(f"Missing archived demand at {stamp.isoformat()}.")
+            values.append(value)
+        return np.array(values)
+
     def replay_starts(self):
         """Choose nonoverlapping weekday scenarios with complete history and outcomes."""
         first = min(self.readings).astimezone(QUEBEC).date() + timedelta(days=1)
@@ -105,3 +118,26 @@ class HydroDemand:
             else:
                 day += timedelta(days=1)
         return starts
+
+    def consecutive_start(self, days, seed):
+        """Sample one Québec midnight with complete prior-day and replay data."""
+        if days < 1 or self.interval != timedelta(hours=1):
+            raise ValueError("A consecutive replay needs positive days and an hourly archive.")
+        first = min(self.readings).astimezone(QUEBEC).date()
+        last = self.latest.astimezone(QUEBEC).date() - timedelta(days=days)
+        # Reverse streaks make coverage checking independent of replay length.
+        streaks = {}
+        for stamp in sorted(self.readings, reverse=True):
+            streaks[stamp] = 1 + streaks.get(stamp + self.interval, 0)
+        candidates = []
+        while first <= last:
+            start = datetime.combine(first, time(), QUEBEC)
+            end = start + timedelta(days=days)
+            utc_start = utc_time(start)
+            if (utc_time(end) - utc_start == timedelta(days=days)
+                    and streaks.get(utc_start - timedelta(days=1), 0) >= 24 * (days + 1) + 1):
+                candidates.append(start)
+            first += timedelta(days=1)
+        if not candidates:
+            raise ValueError(f"No complete {days}-day replay window in the archive.")
+        return candidates[int(np.random.default_rng(seed).integers(len(candidates)))]

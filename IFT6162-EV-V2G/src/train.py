@@ -12,7 +12,8 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from dataset import dummy_dataset, load_datasets
-from observations import GRID_PEAK_SIZE, HORIZON, SLOTS
+from commute import commute_directory
+from observations import HORIZON, grid_peak_observation_size
 from policy import Policy, load_policy
 
 
@@ -77,7 +78,7 @@ def save_training_report(config, history, best_epoch, best_mae, models, results)
     lines = [
         "# B-T1 MPC imitation training",
         "",
-        f"Trained the {config['observation_size']} → 128 → 128 → {SLOTS} Tanh MLP on the MPC teacher’s first normalized action.",
+        f"Trained the {config['observation_size']} → 128 → 128 → {config['action_size']} Tanh MLP on the MPC teacher’s first normalized action.",
         f"The observation contract uses one transformer and a {HORIZON}-step horizon.",
         "",
         f"- Training used {train['rows']:,} rows from {len(train['seeds'])} seeds ({', '.join(map(str, train['seeds']))}).",
@@ -126,12 +127,13 @@ def main():
         train_meta = dataset_metadata(args.train)
         validation_meta = dataset_metadata(args.validation)
         observation_size = train.tensors[0].shape[1]
-        if observation_size == GRID_PEAK_SIZE:
+        action_size = train.tensors[1].shape[1]
+        if observation_size == grid_peak_observation_size(action_size):
             scenarios = train_meta["scenarios"] + validation_meta["scenarios"]
             commute = [name.startswith("hydro_quebec_grid_peak_commute_") for name in scenarios]
             if any(commute) and not all(commute):
                 parser.error("Use commute labels in both splits, or in neither split.")
-            mode = "grid_peak_commute" if any(commute) else "grid_peak"
+            mode = commute_directory(action_size) if any(commute) else "grid_peak"
             models /= mode
             results /= mode
             models.mkdir(parents=True, exist_ok=True)
@@ -142,14 +144,15 @@ def main():
             seed=42, max_epochs=max_epochs, patience=args.patience, optimizer="Adam",
             loss="MSE", learning_rate=1e-3, batch_size=256, hidden_layers=[128, 128],
             hidden_activation="ReLU", output_activation="Tanh", observation_size=observation_size,
-            action_size=SLOTS, horizon_steps=HORIZON, device="cpu", torch_version=str(torch.__version__),
+            action_size=action_size, horizon_steps=HORIZON, device="cpu", torch_version=str(torch.__version__),
             manifest=dict(path=str(args.manifest), sha256=file_hash(args.manifest)),
             feature_schema_sha256=file_hash(PROJECT / "docs" / "feature_schema.md"),
             train=train_meta, validation=validation_meta,
         )
 
     train_batches = DataLoader(train, batch_size=256, shuffle=True)
-    model = Policy(train.tensors[0].shape[1])
+    action_size = train.tensors[1].shape[1]
+    model = Policy(train.tensors[0].shape[1], action_size)
     model.fit_normalization(train.tensors[0])
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.MSELoss()
@@ -186,7 +189,7 @@ def main():
         actions = reloaded(sample)
         if not real_data:
             torch.testing.assert_close(actions, model(sample))
-    if actions.shape != (SLOTS,) or not torch.isfinite(actions).all() or not torch.all(torch.abs(actions) <= 1):
+    if actions.shape != (action_size,) or not torch.isfinite(actions).all() or not torch.all(torch.abs(actions) <= 1):
         raise RuntimeError("Reloaded policy produced an invalid action.")
     if real_data:
         reloaded_mse, _ = action_errors(reloaded, validation)

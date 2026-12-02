@@ -6,8 +6,9 @@ from pathlib import Path
 import numpy as np
 
 from environment import PROJECT, make_environment
+from commute import commute_directory
 from hydro_demand import HydroDemand
-from observations import GRID_PEAK_SIZE, OBSERVATION_SIZE, SLOT_WIDTH, SLOTS
+from observations import SLOT_WIDTH, SLOTS, base_observation_size, grid_peak_observation_size
 from run_mpc import rollout
 
 
@@ -22,9 +23,11 @@ def save_split(name, examples, data_root=PROJECT / "data"):
     step = np.array([row["step"] for row in rows])
     runtime = np.array([row["teacher_runtime_s"] for row in rows])
     episode_ids = np.array([f"hydro_quebec_{value}" for value in seed])
-    occupied = obs[:, :SLOTS * SLOT_WIDTH:SLOT_WIDTH] == 1
-    if (obs.shape not in ((len(rows), OBSERVATION_SIZE), (len(rows), GRID_PEAK_SIZE))
-            or actions.shape != (len(rows), SLOTS)
+    stations = actions.shape[1] if actions.ndim == 2 else 0
+    occupied = obs[:, :stations * SLOT_WIDTH:SLOT_WIDTH] == 1
+    if (not stations or obs.shape not in ((len(rows), base_observation_size(stations)),
+                          (len(rows), grid_peak_observation_size(stations)))
+            or actions.shape != (len(rows), stations)
             or not (np.isfinite(obs).all() and np.isfinite(actions).all() and np.isfinite(runtime).all())
             or (np.abs(actions) > 1).any() or actions[~occupied].any()):
         raise ValueError(f"Invalid observations, timing, or actions in {name}.")
@@ -44,14 +47,17 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="Historical CSV. Enables provincial grid peak labels.")
     parser.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
+    parser.add_argument("--stations", type=int, default=SLOTS)
     args = parser.parse_args()
     if args.commute and args.archive is None:
         parser.error("--commute requires --archive.")
+    if args.stations < 1 or (args.stations != SLOTS and not args.commute):
+        parser.error("A non-default station count requires --commute and must be positive.")
     hydro = HydroDemand.from_archive(args.archive.resolve()) if args.archive else None
     starts = {}
     data_root = PROJECT / "data"
     if hydro is not None:
-        data_root /= "grid_peak_commute" if args.commute else "grid_peak"
+        data_root /= commute_directory(args.stations) if args.commute else "grid_peak"
         seeds = [seed for split in SPLITS.values() for seed in split]
         dates = hydro.replay_starts()
         if len(dates) < len(seeds):
@@ -61,7 +67,7 @@ def main():
         order = np.random.default_rng(42).permutation(seeds[:-1]).tolist() + seeds[-1:]
         starts = dict(zip(order, selected, strict=True))
     datasets = {}
-    env = make_environment(100, start=starts.get(100))
+    env = make_environment(100, start=starts.get(100), stations=args.stations)
     try:
         for name, seeds in SPLITS.items():
             examples = []

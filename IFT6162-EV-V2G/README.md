@@ -150,8 +150,11 @@ episode. Positive `peak_reduction_kw` indicates a modeled reduction.
 Add `--commute` to the grid peak MPC, dataset generator, or policy runner.
 The scenario assumes one paid participant per port on weekdays. Vehicles
 charge to 100% at home and use a uniformly sampled 1–20 kWh on the outbound
-trip. Plug-in and departure times are sampled on the simulation time grid
-from 07:00–09:00 and 15:00–18:00 Québec time, respectively. Each driver
+trip. Plug-in and departure times are sampled independently from normal
+distributions centered at 08:00 and 17:00 Québec time, each with a one-hour
+standard deviation. Times are rounded to the nearest simulation step.
+Draws are resampled when they fall outside the workday or episode, or
+when departure is no later than arrival. Each driver
 requires at least 70% SoC at departure. The MPC honors this as a hard
 constraint and protects energy already at the floor. The policy filters
 discharge to preserve the floor and uses the MPC when an EV needs to
@@ -169,3 +172,65 @@ conda run -n IFT6162 python -s src/run_policy.py --commute --live
 Commute data, checkpoints, and results use the `grid_peak_commute`
 subdirectory. The commuter live simulation starts at 05:00 Québec time
 on the snapshot date when the available feed covers that time.
+
+### Perfect-forecast benchmark
+
+After generating the commuter split, replay the held-out dates and seeds
+with both demand forecasts:
+
+```powershell
+conda run -n IFT6162 python -s src/benchmark_commute.py --archive data/hydro_quebec_archive.csv
+```
+
+The benchmark uses archived hourly averages as perfect demand observations.
+Both runs use the same rolling MPC, revealed EV arrivals, transformer limits,
+and 70% departure floor. The output is
+`results/grid_peak_commute/perfect_forecast_benchmark.csv`. For each baseline
+peak hour it reports full-hour occupancy, the minimum connected EV count,
+the minimum sum of their discharge ratings, the minimum realized net export,
+and departure shortfall. The rating bound uses connected vehicle and charger
+power limits. Battery energy and transformer limits can reduce actual
+sustainable export. Positive net export means the fleet supplied the grid.
+
+To repeat with 20 one-port stations on the same 100 kW transformer, generate
+and train a 20-action model and include it in the held-out benchmark:
+
+```powershell
+conda run -n IFT6162 python -s src/generate_dataset.py --commute --stations 20 --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/train.py --train data/grid_peak_commute_20/train/mpc.npz --validation data/grid_peak_commute_20/val/mpc.npz
+conda run -n IFT6162 python -s src/benchmark_commute.py --stations 20 --with-policy --archive data/hydro_quebec_archive.csv
+```
+
+## Consecutive commuter replay
+
+For one continuous commuter replay, use `replay_week.py`. It samples a
+single eligible Québec start date using the seed and runs seven consecutive
+calendar days by default. Weekends retain demand and have no workplace
+arrivals. The archive sample must have complete hourly readings, including
+the previous day for the causal forecast. The simulator uses fixed-duration
+days, so windows that cross a daylight-saving transition are excluded.
+
+```powershell
+conda run -n IFT6162 python -s src/replay_week.py --days 7 --seed 123 --stations 20
+```
+
+The run writes a trajectory and daily peaks in `results/consecutive_commute/`
+and refreshes `../website/assets/week.js`. The website accepts any integer
+from zero to the simulated fleet size. It adds the measured net power of
+that many recorded stations to the archived provincial demand, without
+rerunning MPC for each count. Pass `--website-asset` to write directly to
+`assets/week.js` in a separate `gh-pages` checkout.
+
+## Frozen course evaluation
+
+After generating the 20-port commuter dataset and training its checkpoint,
+run the three deployable controllers on the recorded held-out split:
+
+```powershell
+conda run -n IFT6162 python -s src/evaluate_final.py --archive data/hydro_quebec_archive.csv
+```
+
+The command writes per-controller metrics, per-step trajectories, a frozen
+configuration manifest and the data asset consumed by `../website/index.html`.
+The archive CSV is available from the Hydro-Québec export above. The
+perfect-demand benchmark is kept outside the deployable comparison.

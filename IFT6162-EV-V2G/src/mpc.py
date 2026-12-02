@@ -74,21 +74,23 @@ class LoadLevelingMPC:
         tracking_start = n * horizon
         shortfall_start = tracking_start + horizon
         throughput_start = shortfall_start + n
-        size = throughput_start + tracking_start
+        recovery_start = throughput_start + tracking_start
+        size = recovery_start + (n if hard_departure else 0)
         objective = np.zeros(size)
         if grid_peak:
             objective[tracking_start] = 1
         else:
             objective[tracking_start:shortfall_start] = dt
         objective[shortfall_start:throughput_start] = self.shortfall_weight
-        objective[throughput_start:] = 0.01 * dt
+        objective[throughput_start:recovery_start] = 0.01 * dt
+        objective[recovery_start:] = self.shortfall_weight
         if tariffs is not None:
             buy, sell = tariffs
             if not np.isfinite(tariffs).all() or buy < sell:
                 raise ValueError("The cost LP requires finite tariffs with buy >= sell.")
             objective[:tracking_start] = (buy + sell) * dt / 2
             objective[tracking_start:shortfall_start] = 0
-            objective[throughput_start:] = ((buy - sell) / 2 + 1e-6) * dt
+            objective[throughput_start:recovery_start] = ((buy - sell) / 2 + 1e-6) * dt
         bounds = []
         lhs, rhs = [], []
 
@@ -113,14 +115,22 @@ class LoadLevelingMPC:
 
             # Leave enough energy to reach the target after the horizon at max charge.
             # Allow for charging losses and charger command rounding when recovering the floor.
-            recovery_target = desired
-            if hard_departure and current < desired:
-                recovery_target = min(capacity, desired + 0.25)
-            target = recovery_target - max(0, remaining - horizon) * charge * dt
             departure = -energy
+            target = desired - max(0, remaining - horizon) * charge * dt
             departure[shortfall_start + j] = -1
             lhs.append(departure)
             rhs.append(current - target)
+            if hard_departure and current < desired:
+                # Prefer an earlier recovery with spare energy, while keeping the actual
+                # departure floor hard even when the buffer is unavailable.
+                recovery_steps = max(1, remaining - 2)
+                recovery = -energy
+                recovery[j * horizon + min(active, recovery_steps):(j + 1) * horizon] = 0
+                recovery[recovery_start + j] = -1
+                recovery_target = min(capacity, desired + 0.25)
+                recovery_target -= max(0, recovery_steps - horizon) * charge * dt
+                lhs.append(recovery)
+                rhs.append(current - recovery_target)
 
         transformer_ports = [np.flatnonzero(assignments[connected] == i)
                              for i in range(len(transformers))]

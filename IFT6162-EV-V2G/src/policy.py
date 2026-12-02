@@ -1,6 +1,7 @@
 """MLP that maps the shared observation to one normalized action per charger."""
 
 import json
+from time import perf_counter
 
 import torch
 from torch import nn
@@ -11,7 +12,7 @@ from safety_filter import filter_action
 
 
 class Policy(nn.Module):
-    def __init__(self, observation_size=OBSERVATION_SIZE):
+    def __init__(self, observation_size=OBSERVATION_SIZE, action_size=SLOTS):
         super().__init__()
         # Buffers are saved with the model and are excluded from Adam.
         self.register_buffer("mean", torch.zeros(observation_size))
@@ -19,7 +20,7 @@ class Policy(nn.Module):
         self.network = nn.Sequential(
             nn.Linear(observation_size, 128), nn.ReLU(),
             nn.Linear(128, 128), nn.ReLU(),
-            nn.Linear(128, SLOTS), nn.Tanh(),
+            nn.Linear(128, action_size), nn.Tanh(),
         )
 
     def fit_normalization(self, observations):
@@ -40,8 +41,10 @@ class Policy(nn.Module):
         """Filter the policy prediction for an already encoded observation."""
         if observation.shape != (self.mean.numel(),):
             raise ValueError("The environment does not match this policy's observation schema.")
+        started = perf_counter()
         raw = self(torch.as_tensor(observation, dtype=self.mean.dtype, device=self.mean.device))
         raw = raw.cpu().numpy()
+        inference_s = perf_counter() - started
         if not commute:
             return filter_action(env, raw)
         recovering = any(ev is not None and ev.current_capacity < ev.desired_capacity
@@ -53,7 +56,10 @@ class Policy(nn.Module):
             command = teacher.get_action(observation)
             if teacher.last_solve["infeasible"] or teacher.last_solve["objective"] is None:
                 raise RuntimeError("Could not plan a feasible commuter departure recovery.")
+        started = perf_counter()
         action, diagnostics = filter_action(env, command, protect_departure=True)
+        diagnostics["filter_runtime_s"] = perf_counter() - started
+        diagnostics["inference_runtime_s"] = inference_s
         diagnostics["raw_action"] = json.dumps(raw.tolist())
         diagnostics["filter_intervened"] = bool(recovering or diagnostics["filter_intervened"])
         diagnostics["departure_recovery_mpc"] = recovering
@@ -62,6 +68,6 @@ class Policy(nn.Module):
 
 def load_policy(path):
     state = torch.load(path, map_location="cpu", weights_only=True)
-    policy = Policy(state["mean"].numel())
+    policy = Policy(state["mean"].numel(), state["network.4.bias"].numel())
     policy.load_state_dict(state)
     return policy.eval()

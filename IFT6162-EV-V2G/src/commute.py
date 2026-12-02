@@ -2,9 +2,13 @@
 
 from copy import deepcopy
 from datetime import timedelta
-from math import ceil
 
 import numpy as np
+from observations import SLOTS
+
+
+def commute_directory(stations):
+    return "grid_peak_commute" if stations == SLOTS else f"grid_peak_commute_{stations}"
 
 
 def apply_commute(env, seed):
@@ -17,11 +21,10 @@ def apply_commute(env, seed):
     day = start.replace(hour=0, minute=0, second=0, microsecond=0)
     profiles = []
     while day < end:
-        first_arrival = ceil((day.replace(hour=7) - start) / interval)
-        last_arrival = (day.replace(hour=9) - start) // interval
-        first_departure = ceil((day.replace(hour=15) - start) / interval)
-        last_departure = (day.replace(hour=18) - start) // interval
-        if day.weekday() < 5 and 0 < first_arrival and last_departure <= env.simulation_length:
+        morning = day.replace(hour=8)
+        evening = day.replace(hour=17)
+        next_day = day + timedelta(days=1)
+        if day.weekday() < 5 and start < morning < evening <= end:
             for location, station in enumerate(env.charging_stations):
                 for _ in range(station.n_ports):
                     ev = deepcopy(templates[rng.integers(len(templates))])
@@ -30,8 +33,17 @@ def apply_commute(env, seed):
                     ev.desired_capacity = 0.70 * capacity
                     ev.location = location
                     ev.id = len(profiles)
-                    ev.time_of_arrival = int(rng.integers(first_arrival, last_arrival + 1))
-                    ev.time_of_departure = int(rng.integers(first_departure, last_departure + 1)) - 1
+                    while True:
+                        arrival, departure = np.rint(
+                            rng.normal([(morning - start) / interval, (evening - start) / interval],
+                                       timedelta(hours=1) / interval)
+                        ).astype(int)
+                        if (0 < arrival < departure <= env.simulation_length
+                                and day <= start + arrival * interval
+                                and start + departure * interval < next_day):
+                            break
+                    ev.time_of_arrival = int(arrival)
+                    ev.time_of_departure = int(departure) - 1
                     ev.reset()
                     profiles.append(ev)
         day += timedelta(days=1)

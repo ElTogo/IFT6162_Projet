@@ -8,12 +8,12 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from commute import apply_commute
+from commute import apply_commute, commute_directory
 
 from environment import PROJECT, RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
-from observations import encode_observation
+from observations import SLOTS, encode_observation
 from policy import load_policy
 
 
@@ -89,19 +89,22 @@ def main():
     parser.add_argument("--seed", type=int, default=121)
     parser.add_argument("--target-kw", type=float, default=70)
     parser.add_argument("--commute", action="store_true", help="Use the commuter checkpoint and sessions.")
+    parser.add_argument("--stations", type=int, default=SLOTS)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
     source.add_argument("--live", action="store_true", help="Simulate the grid peak policy from a live snapshot.")
     args = parser.parse_args()
     if args.commute and not (args.archive or args.live):
         parser.error("--commute requires --archive or --live.")
+    if args.stations < 1 or (args.stations != SLOTS and not args.commute):
+        parser.error("A non-default station count requires --commute and must be positive.")
     if not np.isfinite(args.target_kw):
         parser.error("The site target must be finite.")
     models = PROJECT / "models"
     results = RESULTS
     hydro, start = None, None
     if args.archive or args.live:
-        mode = "grid_peak_commute" if args.commute else "grid_peak"
+        mode = commute_directory(args.stations) if args.commute else "grid_peak"
         models /= mode
         results /= mode
         if args.live:
@@ -126,7 +129,7 @@ def main():
     if not (policy.scale > 0).all():
         raise ValueError("The checkpoint normalizer must have positive scales.")
 
-    env = make_environment(args.seed, start=start)
+    env = make_environment(args.seed, start=start, stations=args.stations)
     try:
         rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute)
     finally:

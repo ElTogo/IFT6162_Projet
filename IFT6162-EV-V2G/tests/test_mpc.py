@@ -64,6 +64,22 @@ class MPCTests(unittest.TestCase):
         observation = np.r_[self.obs, 2, 0, -1, np.zeros(HORIZON - 2)]
         self.assertAlmostEqual(teacher.get_action(observation)[2], -4 / 16)
 
+    def test_early_recovery_buffer_does_not_make_departure_infeasible(self):
+        teacher = MPCTeacher("grid_peak", hard_departure=True)
+        self.obs[2 * SLOT_WIDTH + 4] = 28
+        observation = np.r_[self.obs, 2, -1, 0, np.zeros(HORIZON - 2)]
+        self.assertAlmostEqual(teacher.get_action(observation)[2], 10 / 20)
+        self.assertEqual(teacher.last_solve["status"], "optimal")
+
+    def test_perfect_forecast_aligns_end_stamped_hours(self):
+        at = datetime(2025, 1, 1, 12, tzinfo=timezone.utc)
+        hour = timedelta(hours=1)
+        hydro = HydroDemand([(at + hour, 120), (at + 2 * hour, 150)], 60)
+        forecast = hydro.perfect_forecast(at, 5, 15)
+        np.testing.assert_array_equal(forecast, [120, 120, 120, 120, 150])
+        with self.assertRaisesRegex(ValueError, "Missing archived demand"):
+            hydro.perfect_forecast(at, 9, 15)
+
     def test_spare_capacity_on_another_transformer_cannot_serve_departure(self):
         self.slot[4:6] = [27.5, 1]
         self.obs[-HORIZON] = 50

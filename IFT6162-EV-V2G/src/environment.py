@@ -23,14 +23,22 @@ CONFIG = PROJECT / "configs" / "parking_lot.yaml"
 RESULTS = PROJECT / "results"
 
 
-def make_environment(seed, topology=None, start=None):
-    if topology is not None or start is not None:
+def make_environment(seed, topology=None, start=None, *, stations=None, days=None):
+    if topology is not None or start is not None or stations is not None or days is not None:
         config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
         if start is not None:
             config.update({key: getattr(start, key)
                            for key in ("year", "month", "day", "hour", "minute")})
     else:
         return _make_environment(seed, CONFIG)
+    if days is not None:
+        if days < 1 or 1440 % config["timescale"]:
+            raise ValueError("Use positive days and a time step that divides a day.")
+        config["simulation_length"] = days * (1440 // config["timescale"])
+    if stations is not None:
+        if topology is not None or stations < 1:
+            raise ValueError("Use a positive station count without an explicit topology.")
+        config["number_of_charging_stations"] = stations
     if topology is not None:
         topology = Path(topology).resolve()
         with topology.open(encoding="utf-8") as file:
