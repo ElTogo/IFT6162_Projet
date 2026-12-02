@@ -8,8 +8,6 @@ const average = (rows, key) => rows.reduce((sum, row) => sum + row[key], 0) / ro
 const format = value => (value > 0 ? "+" : "") + value.toFixed(2);
 for (const date of Object.keys(traces).sort()) day.add(new Option(date, date));
 day.value = "2023-11-13";
-document.querySelector("#headline").textContent =
-  `Across four workdays, online MPC averaged ${format(average(metrics.mpc, "peak_reduction_kw"))} kW of peak reduction and the learned policy averaged ${format(average(metrics.policy, "peak_reduction_kw"))} kW.`;
 for (const id of Object.keys(labels)) {
   const row = document.querySelector("#metrics").insertRow();
   for (const value of [labels[id], format(average(metrics[id], "peak_reduction_kw")),

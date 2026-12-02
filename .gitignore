@@ -1,6 +1,7 @@
 /.venv
 __pycache__/
 *.pyc
+*.csv
 *.py[od]
 /models/dummy_policy.pt
 /results/dummy_training_log.csv
