@@ -235,8 +235,9 @@ on weekends.
 
 A return starts a new session at full capacity less a sampled 1–20 kWh.
 For small batteries the draw is limited to the energy above the reserve,
-so an EV can never reconnect below it. The model uses 70.01% as a hard
-minimum while connected and at unplugging. The exact return time and
+so an EV can never reconnect below it. The model enforces a 60% minimum
+while connected and at unplugging, with a 0.01 percentage-point numerical
+margin. The exact return time and
 return energy are unavailable to MPC before arrival.
 
 Home outputs go to `results/consecutive_home/`. Use `--website-asset` to
@@ -305,8 +306,19 @@ The second command adds a soft preference for 1.25 kW of continuous net
 export to hedge errors in peak timing. It writes to the corresponding
 `daily_peak_home_hedged` directories. The transformer and battery
 constraints take precedence over that preference.
+Use `--min-soc 50`, `60`, `70`, or `80` to train a separate pair
+of policies. The neural model uses two 256-unit hidden layers. For example,
+`--hedge-kw 1.25 --min-soc 60` writes to
+`models/daily_peak_home_hedged_60soc_mlp256/` and the equivalent results folder.
+The reserve also caps trip energy for small batteries so returning EVs
+always reconnect above the specified minimum.
 Add `--evaluate-only` to replay the saved checkpoints with the same
 configuration and archive dates without training them again.
+
+Energy prices and costs are reported in CAD. The bundled euro tariffs
+are converted at a fixed CAD 1.5782 per EUR, the
+[Bank of Canada 2025 annual average](https://www.bankofcanada.ca/rates/exchange/annual-average-exchange-rates/).
+These values are converted simulator prices, not Québec retail tariffs.
 
 ## Frozen course evaluation
 

@@ -6,15 +6,18 @@ from datetime import timedelta
 import numpy as np
 
 
-# Leave a margin above 70% for numerical tolerance.
-HOME_RESERVE = 0.7001
+HOME_MIN_SOC = 0.60
+# Leave a margin above the minimum for numerical tolerance.
+HOME_RESERVE_MARGIN = 0.0001
 
 
 def home_directory(stations, days):
     return f"grid_peak_home_{stations}_{days}d"
 
 
-def apply_home(env, seed):
+def apply_home(env, seed, *, min_soc=HOME_MIN_SOC):
+    if not 0 < min_soc < 1 - HOME_RESERVE_MARGIN:
+        raise ValueError("Invalid home minimum SoC.")
     rng = np.random.default_rng(seed)
     templates = env.EVs_profiles
     start = env.sim_starting_date
@@ -26,7 +29,7 @@ def apply_home(env, seed):
             raise ValueError("The home scenario requires one port per home.")
         template = templates[rng.integers(len(templates))]
         capacity = template.battery_capacity
-        reserve = HOME_RESERVE * capacity
+        reserve = (min_soc + HOME_RESERVE_MARGIN) * capacity
         max_trip_kwh = min(20.0, capacity - reserve)
         if max_trip_kwh < 1:
             raise ValueError("A home EV must have at least 1 kWh above its emergency reserve.")

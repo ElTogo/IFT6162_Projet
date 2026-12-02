@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from environment import PROJECT, RESULTS, make_environment
+from home import HOME_MIN_SOC
 from hydro_demand import HydroDemand, QUEBEC
 from metrics import quebec_peaks, write_csv
 from run_mpc import rollout
@@ -47,7 +48,7 @@ def main():
     if failures:
         raise RuntimeError(f"{failures} failed MPC steps. See {directory / 'mpc_trajectory.csv'}.")
     if home:
-        below_reserve = any(soc is not None and soc <= 0.70
+        below_reserve = any(soc is not None and soc < HOME_MIN_SOC
                             for row in rows for soc in json.loads(row["ev_soc"]))
         departure_shortfall = any(ev["shortfall_kwh"] > 1e-6
                                   for row in rows for ev in json.loads(row["departures"]))

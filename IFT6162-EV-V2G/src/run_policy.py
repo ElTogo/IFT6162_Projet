@@ -73,7 +73,7 @@ a fresh process.
 
 | Metric | Result |
 |---|---:|
-| Net EV energy cost (EUR) | {value('net_energy_cost_eur')} |
+| Net EV energy cost (CAD) | {value('net_energy_cost_cad')} |
 | EV departures | {value('departures', 0)} |
 | Mean departure satisfaction (0–1) | {value('mean_departure_satisfaction', 4)} |
 | Departure targets met (%) | {value('departure_target_met_pct', 1)} |

@@ -10,17 +10,19 @@ from observations import OBSERVATION_SIZE, SLOTS, encode_observation
 from mpc_teacher import MPCTeacher
 from safety_filter import filter_action
 
+HIDDEN_LAYERS = (256, 256)
+
 
 class Policy(nn.Module):
-    def __init__(self, observation_size=OBSERVATION_SIZE, action_size=SLOTS):
+    def __init__(self, observation_size=OBSERVATION_SIZE, action_size=SLOTS, hidden_layers=HIDDEN_LAYERS):
         super().__init__()
         # Buffers are saved with the model and are excluded from Adam.
         self.register_buffer("mean", torch.zeros(observation_size))
         self.register_buffer("scale", torch.ones(observation_size))
         self.network = nn.Sequential(
-            nn.Linear(observation_size, 128), nn.ReLU(),
-            nn.Linear(128, 128), nn.ReLU(),
-            nn.Linear(128, action_size), nn.Tanh(),
+            nn.Linear(observation_size, hidden_layers[0]), nn.ReLU(),
+            nn.Linear(hidden_layers[0], hidden_layers[1]), nn.ReLU(),
+            nn.Linear(hidden_layers[1], action_size), nn.Tanh(),
         )
 
     def fit_normalization(self, observations):
@@ -72,6 +74,7 @@ def dispatch_learned_action(env, observation, raw, inference_s, protect_departur
 
 def load_policy(path):
     state = torch.load(path, map_location="cpu", weights_only=True)
-    policy = Policy(state["mean"].numel(), state["network.4.bias"].numel())
+    hidden_layers = (state["network.0.bias"].numel(), state["network.2.bias"].numel())
+    policy = Policy(state["mean"].numel(), state["network.4.bias"].numel(), hidden_layers)
     policy.load_state_dict(state)
     return policy.eval()

@@ -7,6 +7,7 @@ from time import perf_counter
 import numpy as np
 
 from commute import apply_commute, commute_directory
+from currency import CAD_PER_EUR
 
 from environment import RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
@@ -38,7 +39,8 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
         decision_started = perf_counter()
         obs = encode_observation(env, target_kw, hydro=hydro, perfect_forecast=perfect_forecast)
         if objective == "cost":
-            obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
+            obs = np.append(obs, CAD_PER_EUR * np.array(
+                [-env.charge_prices[0, step], env.discharge_prices[0, step]]))
         started = perf_counter()
         action = teacher.get_action(obs)
         if (commute or home) and not teacher.last_solve["infeasible"]:

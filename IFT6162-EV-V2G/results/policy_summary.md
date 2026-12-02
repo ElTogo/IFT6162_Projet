@@ -5,7 +5,7 @@ The 20-action checkpoint replayed seeds 120–123 without parameter updates. Fig
 | Quantity | Mean | Sample SD |
 |---|---:|---:|
 | Workday peak reduction (kW) | −2.65 | 3.93 |
-| Net episode energy cost (EUR) | −4.54 | 9.26 |
+| Net episode energy cost (CAD) | −7.16 | 14.61 |
 | Departure target attainment (%) | 100.0 | 0.0 |
 | Measured import overload (kWh) | 0.0 | 0.0 |
 | Full action decision (ms) | 18.33 | 16.20 |

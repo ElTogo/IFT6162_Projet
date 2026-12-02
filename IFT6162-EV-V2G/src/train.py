@@ -15,7 +15,7 @@ from dataset import dummy_dataset, load_datasets
 from commute import commute_directory
 from home import home_directory
 from observations import HORIZON, SLOT_WIDTH, grid_peak_observation_size
-from policy import Policy, load_policy
+from policy import HIDDEN_LAYERS, Policy, load_policy
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -79,7 +79,8 @@ def save_training_report(config, history, best_epoch, best_mae, models, results)
     lines = [
         "# B-T1 MPC imitation training",
         "",
-        f"Trained the {config['observation_size']} → 128 → 128 → {config['action_size']} Tanh MLP on the MPC teacher’s first normalized action.",
+        f"Trained the {config['observation_size']} → {config['hidden_layers'][0]} → "
+        f"{config['hidden_layers'][1]} → {config['action_size']} Tanh MLP on the MPC teacher’s first normalized action.",
         f"The observation contract uses one transformer and a {HORIZON}-step horizon.",
         "",
         f"- Training used {train['rows']:,} rows from {len(train['seeds'])} seeds ({', '.join(map(str, train['seeds']))}).",
@@ -157,7 +158,7 @@ def main():
         log = results / "training_log.csv"
         config = dict(
             seed=42, max_epochs=max_epochs, patience=args.patience, optimizer="Adam",
-            loss="MSE", learning_rate=1e-3, batch_size=256, hidden_layers=[128, 128],
+            loss="MSE", learning_rate=1e-3, batch_size=256, hidden_layers=list(HIDDEN_LAYERS),
             hidden_activation="ReLU", output_activation="Tanh", observation_size=observation_size,
             action_size=action_size, horizon_steps=HORIZON, device="cpu", torch_version=str(torch.__version__),
             manifest=dict(path=str(args.manifest), sha256=file_hash(args.manifest)),

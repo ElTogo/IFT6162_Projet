@@ -22,3 +22,5 @@ __pycache__/
 /results/grid_peak_home_*/
 /results/daily_peak_home/
 /results/daily_peak_home_hedged/
+/results/daily_peak_home_*soc/
+/results/daily_peak_home_*soc_mlp256/
