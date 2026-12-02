@@ -12,6 +12,8 @@
   const demand = document.querySelector("#week-demand");
   const delta = document.querySelector("#week-delta");
   const summary = document.querySelector("#week-result");
+  const interval = document.querySelector("#week-interval");
+  const reading = document.querySelector("#week-reading");
   const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
   const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
   document.querySelector("#week-scenario-notes").textContent =
@@ -35,6 +37,9 @@
 
   function drawTable() {
     const week = weeks[Number(weekSelect.value)];
+    interval.max = week.rows.length - 1;
+    const baselinePeak = peak(week.rows.map(row => row[1]));
+    interval.value = week.rows.findIndex(row => row[1] === baselinePeak);
     document.querySelector("#home-daily-caption").textContent = `Selected week · ${dateRange(week)}`;
     const table = document.querySelector("#home-daily-peaks");
     table.replaceChildren();
@@ -44,7 +49,7 @@
     }
   }
 
-  function plot(canvas, series, unit, timeLabels, archivedMwPerUnit = null) {
+  function plot(canvas, series, unit, timestamps, archivedMwPerUnit = null) {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const ratio = window.devicePixelRatio || 1;
@@ -60,8 +65,8 @@
     const margin = Math.max(1, (high - low) * .08);
     low -= margin;
     high += margin;
-    const right = w - (archivedMwPerUnit === null ? 16 : 62);
-    const x = i => 60 + i * (right - 60) / Math.max(1, timeLabels.length - 1);
+    const right = w - (scale.value === "province" ? 16 : 62);
+    const x = i => 60 + i * (right - 60) / Math.max(1, timestamps.length - 1);
     const y = value => 26 + (high - value) * (h - 57) / (high - low);
     ctx.font = "12px system-ui";
     ctx.fillStyle = "#48616a";
@@ -84,12 +89,12 @@
         ctx.fillText((value * archivedMwPerUnit).toFixed(0), right + 6, y(value) + 4);
       }
     }
-    const ticks = Math.min(timeLabels.length, w < 530 ? 4 : 8);
     ctx.textAlign = "center";
-    for (let tick = 0; tick < ticks; tick++) {
-      const index = Math.round(tick * (timeLabels.length - 1) / Math.max(1, ticks - 1));
-      ctx.fillText(timeLabels[index], x(index), h - 9);
-    }
+    const boundaries = timestamps.flatMap((stamp, i) => i === 0 ||
+      stamp.slice(0, 10) !== timestamps[i - 1].slice(0, 10) ? [i] : []);
+    boundaries.forEach((index, day) => {
+      if (w >= 530 || day % 2 === 0) ctx.fillText(timestamps[index].slice(5, 10), x(index), h - 9);
+    });
     for (const { values, color, dash = [] } of series) {
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.7;
@@ -98,6 +103,20 @@
       values.forEach((value, index) => index ? ctx.lineTo(x(index), y(value)) : ctx.moveTo(x(0), y(value)));
       ctx.stroke();
     }
+    const selected = Number(interval.value);
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = "#718694";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x(selected), 20);
+    ctx.lineTo(x(selected), h - 28);
+    ctx.stroke();
+    for (const { values, color } of series) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x(selected), y(values[selected]), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   function draw() {
@@ -105,7 +124,7 @@
     const { rows } = week;
     document.querySelector("#week-period").textContent = `${dateRange(week)} · Québec local time`;
     const archived = rows.map(row => row[1]);
-    const timeLabels = rows.map(row => row[0].slice(5, 10));
+    const timestamps = rows.map(row => row[0]);
     const province = scale.value === "province";
     const kwPerMw = 1000;
     const localShare = Number(share.value);
@@ -120,19 +139,23 @@
     }));
     const unit = province ? "MW" : "kW";
     plot(demand, [{ values: baseline, color: "#617684" }, ...adjusted],
-      province ? "Québec demand (MW)" : "Modeled local demand (kW)", timeLabels,
+      province ? "Québec demand (MW)" : "Modeled local demand (kW)", timestamps,
       province ? null : 1 / (localShare * kwPerMw));
     plot(delta, [{ values: rows.map(() => 0), color: "#617684" }, ...effects],
-      `Change in demand (${unit}) · negative means relief`, timeLabels);
+      `Change in demand (${unit})`, timestamps);
     const peakChange = adjusted.map(trace => signed(peak(trace.values) - peak(baseline)));
     summary.textContent = "Weekly peak change · " +
       seriesStyle.map((trace, i) => `${trace.name} ${peakChange[i]} ${unit}`).join(" · ") + ".";
+    const selected = Number(interval.value);
+    reading.textContent = `${timestamps[selected]} Québec time · archive ${archived[selected].toFixed(2)} MW · ` +
+      effects.map(trace => `${trace.name} ${signed(trace.values[selected])} ${unit}`).join(" · ");
     demand.setAttribute("aria-label", province ? "Archived and adjusted Québec demand in MW" :
       "Archived Hydro-Québec demand in MW on the right and local demand in kW on the left");
     delta.setAttribute("aria-label", `Demand change in ${unit}`);
   }
 
   weekSelect.addEventListener("change", () => { drawTable(); draw(); });
+  interval.addEventListener("input", draw);
   scale.addEventListener("change", draw);
   share.addEventListener("change", draw);
   new ResizeObserver(draw).observe(demand);
