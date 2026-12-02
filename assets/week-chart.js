@@ -1,5 +1,7 @@
 (() => {
   const { rows, stations, days, peaks, policy: checks } = window.homeWeek;
+  const hasForest = Boolean(peaks.forest) && rows.every(row => Number.isFinite(row[4]));
+  if (hasForest) document.querySelectorAll("[data-forest]").forEach(element => { element.hidden = false; });
   const input = document.querySelector("#station-count");
   const scale = document.querySelector("#grid-scale");
   const share = document.querySelector("#grid-share");
@@ -13,7 +15,8 @@
   input.max = stations;
   const archived = rows.map(row => row[1]);
   const timeLabels = rows.map(row => days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
-  document.querySelector("#station-range").textContent = `0–${stations}. The policy trace always uses all ${stations}.`;
+  document.querySelector("#station-range").textContent =
+    `0–${stations}. ${hasForest ? "Both learned traces use" : "The neural trace uses"} all ${stations}.`;
   document.querySelector("#week-period").textContent =
     `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
   document.querySelector("#week-scenario-notes").textContent =
@@ -23,7 +26,9 @@
     `Across ${rows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
   for (const date of Object.keys(peaks.mpc)) {
     const row = document.querySelector("#home-daily-peaks").insertRow();
-    [date, signed(peaks.mpc[date]), signed(peaks.policy[date])].forEach(value => {
+    const values = [date, signed(peaks.mpc[date]), signed(peaks.policy[date])];
+    if (hasForest) values.push(signed(peaks.forest[date]));
+    values.forEach(value => {
       row.insertCell().textContent = value;
     });
   }
@@ -101,6 +106,9 @@
         color: "#00746e", dash: [6, 3] },
       { values: rows.map(row => multiplier * row[3]), color: "#6045ad", dash: [2, 3] }
     ];
+    if (hasForest) effects.push({
+      values: rows.map(row => multiplier * row[4]), color: "#9b5510", dash: [8, 3, 2, 3]
+    });
     const adjusted = effects.map(trace => ({
       ...trace, values: baseline.map((value, i) => value + trace.values[i])
     }));
@@ -112,6 +120,9 @@
       `Change in demand (${unit}) · negative means relief`, timeLabels);
     const peakChange = adjusted.map(trace => signed(peak(trace.values) - peak(baseline)));
     summary.textContent = `Weekly peak change · MPC (${count} stations) ${peakChange[0]} ${unit} · learned policy (${stations} stations) ${peakChange[1]} ${unit}.`;
+    if (hasForest) {
+      summary.textContent += ` Random forest (${stations} stations) ${peakChange[2]} ${unit}.`;
+    }
     demand.setAttribute("aria-label", province ? "Archived and adjusted Québec demand in MW" :
       "Archived Hydro-Québec demand in MW on the right and local demand in kW on the left");
     delta.setAttribute("aria-label", `Demand change in ${unit}`);
