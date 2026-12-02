@@ -26,9 +26,4 @@ select{font:inherit;border:1px solid #8ca4aa;border-radius:.25rem;background:whi
 .week-legend span:nth-child(4)::before{border-top:2px dotted #6045ad}
 caption{text-align:left;font-weight:650;padding:.3rem .65rem}
 .fleet-effect{margin-top:.7rem}
-.fleet-effect h3,.fleet-note{margin:.5rem .65rem}
-.fleet-note{color:var(--muted);font-size:.9rem}
-.week-inspect{display:grid;gap:.45rem;margin:1rem 0;padding:1rem;background:#f4f8f8;border:1px solid var(--line);border-radius:.4rem}
-.week-inspect label{font-weight:650}.week-inspect input{width:100%;accent-color:var(--teal)}
-.week-inspect output{font-size:.92rem;font-variant-numeric:tabular-nums}
 #week-delta{height:clamp(155px,24vw,220px)}

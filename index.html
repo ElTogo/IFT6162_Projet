@@ -28,15 +28,7 @@
 <p id="week-scenario-notes"></p>
 <div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
 <p class="week-legend"><span>Original Hydro-Québec demand</span><span>Hedged MPC</span><span>Random forest</span><span>Neural policy</span></p></div>
-<div class="plot fleet-effect">
-<h3>Fleet effect on demand</h3>
-<p class="fleet-note">The traces overlap at the full demand scale. This chart isolates the fleet's effect. Negative values mean relief.</p>
-<canvas id="week-delta" role="img" aria-label="Change in demand from the home fleet"></canvas></div>
-<div class="week-inspect">
-<label for="week-interval">Inspect a 15-minute interval</label>
-<input type="range" id="week-interval" min="0" step="1" aria-describedby="week-reading">
-<output id="week-reading" for="week-interval"></output>
-</div>
+<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the home fleet"></canvas></div>
 <p id="week-result" aria-live="polite"></p>
 </section>
 <section><h2>Daily peak results</h2>
