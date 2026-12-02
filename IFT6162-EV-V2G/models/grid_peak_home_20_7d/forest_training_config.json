@@ -39,7 +39,7 @@
   ],
   "best_validation_mse": 0.00892614136010678,
   "train": {
-    "path": "C:\\Users\\aaaa\\OneDrive\\Ecole\\2026-3\\IFT6162\\IFT6162_Projet\\IFT6162-EV-V2G\\data\\grid_peak_home_20_7d\\train\\mpc.npz",
+    "path": "data/grid_peak_home_20_7d/train/mpc.npz",
     "sha256": "95ac7fb6017cee023b7bd58114b3627eb1598dad870bd17e31441812746ed17e",
     "rows": 1344,
     "episode_ids": [
@@ -56,7 +56,7 @@
     ]
   },
   "validation": {
-    "path": "C:\\Users\\aaaa\\OneDrive\\Ecole\\2026-3\\IFT6162\\IFT6162_Projet\\IFT6162-EV-V2G\\data\\grid_peak_home_20_7d\\val\\mpc.npz",
+    "path": "data/grid_peak_home_20_7d/val/mpc.npz",
     "sha256": "bdbe1d613341ee50dbf6a0eb79d525ebe535847cb0a690f9c0cbe8efce2f034a",
     "rows": 672,
     "episode_ids": [
