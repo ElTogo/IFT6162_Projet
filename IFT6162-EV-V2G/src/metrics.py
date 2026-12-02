@@ -7,6 +7,8 @@ from math import isfinite
 from statistics import mean, pstdev
 from pathlib import Path
 
+from currency import CAD_PER_EUR
+
 
 def transformer_measurements(transformers, step, dt):
     """Record site-wide power and the measured limits of each transformer."""
@@ -51,15 +53,15 @@ def record_step(env, action, runtime_s, *, target_kw=None, hydro=None, station_t
         grid["station_power_kw"] = json.dumps([float(power) for power in station_powers])
     imported = sum(max(0, power) for power in station_powers) * dt
     exported = sum(max(0, -power) for power in station_powers) * dt
-    buy = -env.charge_prices[0, step]
-    sell = env.discharge_prices[0, step]
+    buy = -env.charge_prices[0, step] * CAD_PER_EUR
+    sell = env.discharge_prices[0, step] * CAD_PER_EUR
     return dict(
         sample_period_minutes=env.timescale, step=step,
         actions=json.dumps(action.tolist()), ev_soc=json.dumps(soc), **grid,
         target_kw=target_kw, deviation_kw=None if target_kw is None else abs(grid["p_grid_kw"] - target_kw),
-        buy_price_eur_per_kwh=buy, sell_price_eur_per_kwh=sell,
+        buy_price_cad_per_kwh=buy, sell_price_cad_per_kwh=sell,
         ev_power_kw=env.current_power_usage[step], ev_import_kwh=imported, ev_export_kwh=exported,
-        net_energy_cost_eur=buy * imported - sell * exported, reward=reward,
+        net_energy_cost_cad=buy * imported - sell * exported, reward=reward,
         departures=json.dumps(departures), evs_parked=env.current_evs_parked,
         terminated=terminated, truncated=truncated, runtime_s=runtime_s,
         battery_degradation=stats.get("battery_degradation") if terminated else None,
@@ -158,7 +160,11 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
             overload = [max(0, p - cap) * minutes / 60 for p, cap in zip(power, limit)]
     target = values("target_kw")
     latency = values("runtime_s")
-    costs = values("net_energy_cost_eur")
+    costs = values("net_energy_cost_cad")
+    if costs is None and all(row.get("net_energy_cost_cad") in (None, "") for row in rows):
+        legacy_costs = values("net_energy_cost_eur")
+        if legacy_costs is not None:
+            costs = [value * CAD_PER_EUR for value in legacy_costs]
     imported, exported = values("ev_import_kwh"), values("ev_export_kwh")
     rewards = values("reward")
     outcomes = [ev for row in rows for ev in json.loads(row["departures"])] if all(row.get("departures") for row in rows) else None
@@ -181,7 +187,7 @@ def summarize_episode(rows, *, scenario=None, sample_period_minutes=None):
         transformer_overload_kwh=sum(overload) if overload is not None else None,
         overload_steps=overload_steps,
         overload_minutes=overload_steps * minutes if overload_steps is not None else None,
-        net_energy_cost_eur=sum(costs) if costs is not None else None,
+        net_energy_cost_cad=sum(costs) if costs is not None else None,
         departures=len(outcomes) if outcomes is not None else None,
         mean_departure_satisfaction=mean(scores) if scores else None,
         departure_target_met_pct=100 * mean(score == 1 for score in scores) if scores else None,

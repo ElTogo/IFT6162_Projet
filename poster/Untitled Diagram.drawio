@@ -1,0 +1,64 @@
+<mxfile host="Electron">
+  <diagram name="Page-1" id="g3sEuD9byUkk6Lvd_hOO">
+    <mxGraphModel dx="793" dy="615" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-1" parent="1" style="shape=mxgraph.signs.transportation.car_4;html=1;pointerEvents=1;fillColor=#97D077;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="86" width="98" x="160" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-7" edge="1" parent="1" source="IRGFRnTEq9IlV3C__jIc-5" style="edgeStyle=orthogonalEdgeStyle;shape=connector;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=default;strokeWidth=2;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;endFill=0;dashed=1;dashPattern=8 8;" target="IRGFRnTEq9IlV3C__jIc-1" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-5" parent="1" style="html=1;verticalLabelPosition=bottom;align=center;labelBackgroundColor=#ffffff;verticalAlign=top;strokeWidth=2;strokeColor=#0080F0;shadow=0;dashed=0;shape=mxgraph.ios7.icons.home;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="86" width="91" x="163.5" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-4" parent="1" style="sketch=0;aspect=fixed;pointerEvents=1;shadow=0;dashed=0;html=1;strokeColor=none;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;align=center;fillColor=#00188D;shape=mxgraph.mscae.enterprise.plug_and_play;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="50" width="40" x="192.5" y="258" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-6" parent="1" style="pointerEvents=1;verticalLabelPosition=bottom;shadow=0;dashed=0;align=center;html=1;verticalAlign=top;shape=mxgraph.electrical.inductors.transformer_1;labelPerimeter=1;perimeterSpacing=5;" value="Hydroquebec&lt;div&gt;Transformer&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="64" x="330.5" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-9" parent="1" style="shape=mxgraph.signs.transportation.car_4;html=1;pointerEvents=1;fillColor=#97D077;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="86" width="98" x="310" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-10" edge="1" parent="1" source="IRGFRnTEq9IlV3C__jIc-12" style="edgeStyle=orthogonalEdgeStyle;shape=connector;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=default;strokeWidth=2;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;endFill=0;dashed=1;dashPattern=8 8;" target="IRGFRnTEq9IlV3C__jIc-9" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-12" parent="1" style="html=1;verticalLabelPosition=bottom;align=center;labelBackgroundColor=#ffffff;verticalAlign=top;strokeWidth=2;strokeColor=#0080F0;shadow=0;dashed=0;shape=mxgraph.ios7.icons.home;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="86" width="91" x="313.5" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-22" edge="1" parent="1" source="IRGFRnTEq9IlV3C__jIc-12" style="edgeStyle=orthogonalEdgeStyle;shape=connector;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=default;strokeWidth=2;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;exitX=0.54;exitY=-0.035;exitDx=0;exitDy=0;exitPerimeter=0;endFill=0;" target="IRGFRnTEq9IlV3C__jIc-6" value="">
+          <mxGeometry relative="1" x="-0.2347" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-13" parent="1" style="sketch=0;aspect=fixed;pointerEvents=1;shadow=0;dashed=0;html=1;strokeColor=none;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;align=center;fillColor=#00188D;shape=mxgraph.mscae.enterprise.plug_and_play;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="50" width="40" x="342.5" y="258" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-14" parent="1" style="shape=mxgraph.signs.transportation.car_4;html=1;pointerEvents=1;fillColor=#97D077;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="86" width="98" x="460" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-15" edge="1" parent="1" source="IRGFRnTEq9IlV3C__jIc-16" style="edgeStyle=orthogonalEdgeStyle;shape=connector;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=default;strokeWidth=2;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;endFill=0;dashed=1;dashPattern=8 8;" target="IRGFRnTEq9IlV3C__jIc-14" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-16" parent="1" style="html=1;verticalLabelPosition=bottom;align=center;labelBackgroundColor=#ffffff;verticalAlign=top;strokeWidth=2;strokeColor=#0080F0;shadow=0;dashed=0;shape=mxgraph.ios7.icons.home;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="86" width="91" x="463.5" y="240" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-17" parent="1" style="sketch=0;aspect=fixed;pointerEvents=1;shadow=0;dashed=0;html=1;strokeColor=none;labelPosition=center;verticalLabelPosition=bottom;verticalAlign=top;align=center;fillColor=#00188D;shape=mxgraph.mscae.enterprise.plug_and_play;labelPerimeter=1;" value="" vertex="1">
+          <mxGeometry height="50" width="40" x="492.5" y="258" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-18" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;&lt;font style=&quot;font-size: 18px;&quot;&gt;70% unpluging&lt;/font&gt;&lt;/h1&gt;&lt;p&gt;We set a 70% chance of unpluging for de day from [8-10 am] to [4-6], simulating a work day&lt;/p&gt;" vertex="1">
+          <mxGeometry height="120" width="180" x="160" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-19" parent="1" style="text;html=1;whiteSpace=wrap;overflow=hidden;rounded=0;" value="&lt;h1 style=&quot;margin-top: 0px;&quot;&gt;&lt;font style=&quot;font-size: 20px;&quot;&gt;70% min charge&lt;/font&gt;&lt;/h1&gt;&lt;p&gt;We set a 70% hard constraint on state of charge (SoC) so that any user who need to leave for urgency have some margin&lt;/p&gt;" vertex="1">
+          <mxGeometry height="120" width="200" x="370" y="480" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-20" edge="1" parent="1" source="IRGFRnTEq9IlV3C__jIc-4" style="shape=connector;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.072;entryY=0.895;entryDx=0;entryDy=0;entryPerimeter=0;strokeColor=default;strokeWidth=2;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;endFill=0;" target="IRGFRnTEq9IlV3C__jIc-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="IRGFRnTEq9IlV3C__jIc-23" edge="1" parent="1" source="IRGFRnTEq9IlV3C__jIc-16" style="shape=connector;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=1;entryDx=0;entryDy=0;entryPerimeter=0;strokeColor=default;strokeWidth=2;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=11;fontColor=default;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;endFill=0;" target="IRGFRnTEq9IlV3C__jIc-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -7,10 +7,11 @@ from time import perf_counter
 import numpy as np
 
 from commute import apply_commute, commute_directory
+from currency import CAD_PER_EUR
 
 from environment import RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
-from home import apply_home
+from home import HOME_MIN_SOC, apply_home
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from mpc_teacher import MPCTeacher
 from observations import encode_observation
@@ -18,7 +19,7 @@ from safety_filter import filter_action
 
 
 def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, commute=False,
-            perfect_forecast=False, station_trace=False, home=False):
+            perfect_forecast=False, station_trace=False, home=False, min_soc=HOME_MIN_SOC):
     env.reset(seed=seed)
     if home and (commute or objective != "grid_peak"):
         raise ValueError("Home sessions require grid peak mode without workplace sessions.")
@@ -31,14 +32,15 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
     teacher = MPCTeacher(objective, station_count=len(env.charging_stations), hard_departure=commute or home)
     mode = "grid_peak_home" if home else "grid_peak_commute" if commute else "grid_peak"
     if home:
-        apply_home(env, seed)
+        apply_home(env, seed, min_soc=min_soc)
     elif commute:
         apply_commute(env, seed)
     for step in range(env.simulation_length):
         decision_started = perf_counter()
         obs = encode_observation(env, target_kw, hydro=hydro, perfect_forecast=perfect_forecast)
         if objective == "cost":
-            obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
+            obs = np.append(obs, CAD_PER_EUR * np.array(
+                [-env.charge_prices[0, step], env.discharge_prices[0, step]]))
         started = perf_counter()
         action = teacher.get_action(obs)
         if (commute or home) and not teacher.last_solve["infeasible"]:

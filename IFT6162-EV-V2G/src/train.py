@@ -15,7 +15,7 @@ from dataset import dummy_dataset, load_datasets
 from commute import commute_directory
 from home import home_directory
 from observations import HORIZON, SLOT_WIDTH, grid_peak_observation_size
-from policy import Policy, load_policy
+from policy import HIDDEN_LAYERS, Policy, load_policy
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -79,7 +79,8 @@ def save_training_report(config, history, best_epoch, best_mae, models, results)
     lines = [
         "# B-T1 MPC imitation training",
         "",
-        f"Trained the {config['observation_size']} → 128 → 128 → {config['action_size']} Tanh MLP on the MPC teacher’s first normalized action.",
+        f"Trained the {config['observation_size']} → {config['hidden_layers'][0]} → "
+        f"{config['hidden_layers'][1]} → {config['action_size']} Tanh MLP on the MPC teacher’s first normalized action.",
         f"The observation contract uses one transformer and a {HORIZON}-step horizon.",
         "",
         f"- Training used {train['rows']:,} rows from {len(train['seeds'])} seeds ({', '.join(map(str, train['seeds']))}).",
@@ -105,6 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train", type=Path, help="Training NPZ. Omit for dummy mode.")
     parser.add_argument("--validation", type=Path, help="Validation NPZ.")
+    parser.add_argument("--min-soc", type=int, choices=(50, 60, 70, 80))
     parser.add_argument("--epochs", type=int, help="Maximum epochs (15 for dummy mode, 100 for imitation).")
     parser.add_argument("--patience", type=int, default=12, help="Stop after this many epochs without validation improvement.")
     parser.add_argument("--manifest", type=Path, default=PROJECT / "data" / "manifest.md")
@@ -112,6 +114,8 @@ def main():
     if (args.train is None) != (args.validation is None):
         parser.error("Provide both dataset paths or neither.")
     real_data = args.train is not None
+    if args.min_soc is not None and not real_data:
+        parser.error("--min-soc requires home demonstrations.")
     max_epochs = args.epochs if args.epochs is not None else (100 if real_data else 15)
     if not 1 <= max_epochs <= 100 or args.patience < 1:
         parser.error("Use 1–100 epochs and positive patience.")
@@ -149,21 +153,32 @@ def main():
                 mode = commute_directory(action_size)
             else:
                 mode = "grid_peak"
+            if args.min_soc is not None:
+                reserve_mode = f"{mode}_{args.min_soc}soc"
+                if "home" not in modes or any(path.parent.parent.name != reserve_mode
+                                              for path in (args.train, args.validation)):
+                    parser.error("--min-soc must match both home demonstration folders.")
+                mode = reserve_mode
             models /= mode
             results /= mode
             models.mkdir(parents=True, exist_ok=True)
             results.mkdir(parents=True, exist_ok=True)
+        elif args.min_soc is not None:
+            parser.error("--min-soc requires home demonstrations.")
         checkpoint = models / "policy_best.pt"
         log = results / "training_log.csv"
         config = dict(
             seed=42, max_epochs=max_epochs, patience=args.patience, optimizer="Adam",
-            loss="MSE", learning_rate=1e-3, batch_size=256, hidden_layers=[128, 128],
+            loss="MSE", learning_rate=1e-3, batch_size=256, hidden_layers=list(HIDDEN_LAYERS),
             hidden_activation="ReLU", output_activation="Tanh", observation_size=observation_size,
             action_size=action_size, horizon_steps=HORIZON, device="cpu", torch_version=str(torch.__version__),
             manifest=dict(path=str(args.manifest), sha256=file_hash(args.manifest)),
             feature_schema_sha256=file_hash(PROJECT / "docs" / "feature_schema.md"),
             train=train_meta, validation=validation_meta,
         )
+
+        if args.min_soc is not None:
+            config["min_soc"] = args.min_soc / 100
 
     train_batches = DataLoader(train, batch_size=256, shuffle=True)
     action_size = train.tensors[1].shape[1]

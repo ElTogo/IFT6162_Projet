@@ -2,8 +2,11 @@ name: Deploy course website
 on:
   workflow_dispatch:
   push:
-    branches: [hydro-quebec-commute]
-    paths: [website/**, .github/workflows/project-website.yml]
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/project-website.yml'
+      - 'IFT6162-EV-V2G/models/grid_peak_home_20_7d/**'
 permissions:
   contents: read
   pages: write

@@ -9,7 +9,7 @@ a fresh process.
 
 | Metric | Result |
 |---|---:|
-| Net EV energy cost (EUR) | 15.192 |
+| Net EV energy cost (CAD) | 23.976 |
 | EV departures | 8 |
 | Mean departure satisfaction (0–1) | 0.9017 |
 | Departure targets met (%) | 50.0 |

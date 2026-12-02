@@ -12,12 +12,13 @@ import torch
 from sklearn.ensemble import RandomForestRegressor
 
 from daily_peak import Session, schedule
+from currency import CAD_PER_EUR
 from environment import PROJECT, RESULTS, make_environment
-from home import apply_home
+from home import HOME_MIN_SOC, apply_home
 from hydro_demand import HydroDemand, utc_time
 from metrics import quebec_peaks, record_step, write_csv
 from observations import HORIZON, SLOT_WIDTH, charger_power_limits, encode_observation
-from policy import Policy, load_policy
+from policy import HIDDEN_LAYERS, Policy, load_policy
 from safety_filter import filter_action
 
 
@@ -177,9 +178,9 @@ def online_action(env, offsets, day_index, carry, target, hedge):
     return result
 
 
-def replay(env, hydro, seed, target, controller, predict=None, hedge=0):
+def replay(env, hydro, seed, target, controller, predict=None, hedge=0, min_soc=HOME_MIN_SOC):
     env.reset(seed=seed)
-    apply_home(env, seed)
+    apply_home(env, seed, min_soc=min_soc)
     rows, features, actions = [], [], []
     while env.current_step < env.simulation_length:
         started = perf_counter()
@@ -212,7 +213,8 @@ def report(rows, hydro, target):
                    days_shaved=int(np.sum(changes > 1e-5)), days_raised=int(np.sum(changes < -1e-5)),
                    worst_increase_kw=float(max(0, -changes.min())), mean_reduction_kw=float(changes.mean()),
                    min_soc=minimum, departure_shortfall_kwh=shortfall, import_overload_kwh=overload,
-                   export_overload_kwh=export, mean_decision_ms=1000 * np.mean([row["runtime_s"] for row in rows]))
+                   export_overload_kwh=export, net_energy_cost_cad=sum(row["net_energy_cost_cad"] for row in rows),
+                   mean_decision_ms=1000 * np.mean([row["runtime_s"] for row in rows]))
     return summary, [dict(controller=summary["controller"], seed=summary["seed"], **peak) for peak in peaks]
 
 
@@ -266,6 +268,8 @@ def main():
     parser.add_argument("--archive", type=Path, default=PROJECT / "data/hydro_quebec_archive.csv")
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--stations", type=int, default=20)
+    parser.add_argument("--min-soc", type=int, choices=(50, 60, 70, 80),
+                        default=round(100 * HOME_MIN_SOC), help="Home emergency reserve in percent.")
     parser.add_argument("--target-kw", type=float, default=1.0)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--oracle-only", action="store_true")
@@ -280,14 +284,16 @@ def main():
     torch.set_num_threads(1)
     hydro = HydroDemand.from_archive(args.archive.resolve())
     starts = starts_for(hydro, args.days)
-    folder = "daily_peak_home_hedged" if args.hedge_kw else "daily_peak_home"
+    min_soc = args.min_soc / 100
+    variant = "daily_peak_home_hedged" if args.hedge_kw else "daily_peak_home"
+    folder = f"{variant}_{args.min_soc}soc_mlp256"
     output = RESULTS / folder
     output.mkdir(parents=True, exist_ok=True)
     oracle_env = make_environment(DISPLAYED_WEEK, start=starts[DISPLAYED_WEEK],
                                   stations=args.stations, days=args.days)
     try:
         oracle_env.reset(seed=DISPLAYED_WEEK)
-        apply_home(oracle_env, DISPLAYED_WEEK)
+        apply_home(oracle_env, DISPLAYED_WEEK, min_soc=min_soc)
         bound = list(oracle(oracle_env, hydro, args.target_kw, individual_bounds=args.oracle_only))
     finally:
         oracle_env.close()
@@ -303,7 +309,8 @@ def main():
 
     def run(seed, name, pred=None):
         env.sim_starting_date = starts[seed].replace(tzinfo=None)
-        rows, x, y = replay(env, hydro, seed, args.target_kw, name, pred, hedge=args.hedge_kw)
+        rows, x, y = replay(env, hydro, seed, args.target_kw, name, pred,
+                            hedge=args.hedge_kw, min_soc=min_soc)
         summary, peaks = report(rows, hydro, args.target_kw)
         print(f"{name} seed {seed}: {summary['days_target_met']}/{args.days} days at target.", flush=True)
         return rows, x, y, summary, peaks
@@ -311,7 +318,8 @@ def main():
     models = PROJECT / "models" / folder
     models.mkdir(parents=True, exist_ok=True)
     model_config = models / "training_config.json"
-    experiment = dict(target_kw=args.target_kw, hedge_kw=args.hedge_kw, days=args.days,
+    experiment = dict(target_kw=args.target_kw, hedge_kw=args.hedge_kw, min_soc=min_soc,
+                      hidden_layers=list(HIDDEN_LAYERS), currency="CAD", cad_per_eur=CAD_PER_EUR, days=args.days,
                       stations=args.stations, splits={key: list(values) for key, values in SPLITS.items()},
                       start_dates={str(seed): start.date().isoformat() for seed, start in starts.items()})
 
@@ -325,7 +333,7 @@ def main():
         for name, model, predictor in candidate_models(x, y, weights):
             scores = [run(seed, name, predictor)[3] for seed in SPLITS["validation"]]
             validation.extend(scores)
-            safe = all(row["min_soc"] >= 0.70 and row["departure_shortfall_kwh"] < 1e-6
+            safe = all(row["min_soc"] >= min_soc and row["departure_shortfall_kwh"] < 1e-6
                        and row["import_overload_kwh"] < 1e-6 and row["export_overload_kwh"] < 1e-6
                        for row in scores)
             rank = (safe, sum(row["days_target_met"] for row in scores),

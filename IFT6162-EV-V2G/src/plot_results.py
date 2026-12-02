@@ -57,7 +57,7 @@ def plot_soc(rows, path):
 def plot_summary(metrics, path):
     fig, axes = plt.subplots(1, 2, figsize=(9, 4))
     labels = [f'{row["controller"]}\n{row["scenario"]} / {row["seed"]}' for row in metrics]
-    for ax, (key, unit) in zip(axes, [("net_energy_cost_eur", "Net EV energy cost (EUR)"),
+    for ax, (key, unit) in zip(axes, [("net_energy_cost_cad", "Net EV energy cost (CAD)"),
                                      ("departure_target_met_pct", "Departure targets met (%)")]):
         ax.set(ylabel=unit, xticks=range(len(labels)), xticklabels=labels)
         for i, row in enumerate(metrics):

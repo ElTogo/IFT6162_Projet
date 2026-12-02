@@ -1,104 +1,55 @@
 (() => {
-  const { rows, stations, days, peaks, policy: checks } = window.homeWeek;
-  const hasForest = Boolean(peaks.forest) && rows.every(row => Number.isFinite(row[4]));
-  if (hasForest) document.querySelectorAll("[data-forest]").forEach(element => { element.hidden = false; });
-  const input = document.querySelector("#station-count");
-  const scale = document.querySelector("#grid-scale");
-  const share = document.querySelector("#grid-share");
-  const range = document.querySelector("#week-range");
-  const siteEquivalent = document.querySelector("#site-equivalent");
-  const demand = document.querySelector("#week-demand");
-  const delta = document.querySelector("#week-delta");
-  const summary = document.querySelector("#week-result");
-  const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
+  const controls = {
+    reserve: document.querySelector("#chart-soc"), tableReserve: document.querySelector("#table-soc"),
+    stations: document.querySelector("#station-count"),
+    range: document.querySelector("#week-range"), scale: document.querySelector("#grid-scale"),
+    share: document.querySelector("#grid-share"), metric: document.querySelector("#home-results-view"),
+    day: document.querySelector("#day"), signal: document.querySelector("#signal")
+  };
+  const byId = id => document.getElementById(id);
+  if (!window.peakSweep) {
+    byId("week-result").textContent = "The replay data did not load. Reload the page to try again.";
+    return;
+  }
+  const baselineStyle = {id: "base", name: "Base Hydro-Québec demand", color: "#617684"};
+  const controllers = [
+    {id: "mpc", name: "Online MPC", color: "#00746e", dash: [6, 3]},
+    {id: "neural", name: "Neural policy", color: "#6045ad", dash: [2, 3]},
+    {id: "forest", name: "Random forest", color: "#9b5510", dash: [8, 3, 2, 3]}
+  ];
+  const cap = {id: "cap", name: "Transformer import cap", color: "#617684", dash: [5, 4]};
+  const toggles = new Map([...document.querySelectorAll(".trace-controls input")].map(input => [input.value, input]));
+  const money = new Intl.NumberFormat("en-CA", {style: "currency", currency: "CAD", currencyDisplay: "code"});
   const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
-  input.value = stations;
-  input.max = stations;
-  const firstDate = rows[0][0].slice(0, 10);
-  const firstDay = rows.filter(row => row[0].startsWith(firstDate));
-  document.querySelector("#station-range").textContent =
-    `0–${stations}. ${hasForest ? "Both learned traces use" : "The neural trace uses"} all ${stations}.`;
-  document.querySelector("#week-scenario-notes").textContent =
-    "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. Returning cars start at full charge minus a sampled trip, with a continuous emergency reserve above 70%.";
-  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
-  document.querySelector("#home-policy-checks").textContent =
-    `Across ${rows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
-  const tableView = document.querySelector("#home-results-view");
-  const dailyBaseline = new Map();
-  for (const [timestamp, reading] of rows) {
-    const date = timestamp.slice(0, 10);
-    dailyBaseline.set(date, Math.max(dailyBaseline.get(date) ?? -Infinity, reading));
-  }
-  const controllers = [["mpc", "Online MPC"], ["policy", "Neural policy"]];
-  if (hasForest) controllers.push(["forest", "Random forest"]);
-  const showMw = value => value.toLocaleString("en-CA", {
-    minimumFractionDigits: 5, maximumFractionDigits: 5
-  });
+  const peak = values => Math.max(...values);
+  const dataset = () => window.peakSweep[controls.reserve.value];
+  const selectedWeek = () => dataset().weeks[0];
+  const dateRange = week => `${week.days[0].date} to ${week.days.at(-1).date}`;
+  controls.stations.max = 20;
+  controls.stations.value = 20;
+  byId("station-range").textContent = "0–20. Neural and forest traces always use all 20.";
 
-  function renderResults() {
-    const compare = tableView.value === "comparison";
-    const head = document.querySelector("#home-peaks-head");
-    const body = document.querySelector("#home-daily-peaks");
-    head.replaceChildren();
-    body.replaceChildren();
-    const columns = ["Date", ...(compare ? ["Original peak (MW)"] : []),
-      ...controllers.map(([, label]) => compare ? label : `${label} (kW)`)];
-    for (const label of columns) {
-      const th = document.createElement("th");
-      th.scope = "col";
-      th.textContent = label;
-      head.append(th);
-    }
-    for (const date of Object.keys(peaks.mpc)) {
-      const row = body.insertRow();
-      const baseline = dailyBaseline.get(date);
-      row.insertCell().textContent = date;
-      if (compare) row.insertCell().textContent = showMw(baseline);
-      for (const [key] of controllers) {
-        const reduction = peaks[key][date];
-        const cell = row.insertCell();
-        if (compare) {
-          cell.textContent = `${showMw(baseline - reduction / 1000)} MW`;
-          const difference = document.createElement("span");
-          difference.className = "peak-difference";
-          difference.textContent = `${signed(reduction)} kW`;
-          cell.append(difference);
-        } else {
-          cell.textContent = signed(reduction);
-        }
-      }
-    }
-    document.querySelector("#home-results-units").textContent = compare
-      ? "Each controller shows its adjusted peak in MW and the original peak minus that value in kW. Positive differences mean relief. Both views use all 20 stations."
-      : "Positive values in kW mean the controller lowered the day's peak. Both views use all 20 stations.";
-  }
-
-  tableView.addEventListener("change", renderResults);
-  renderResults();
-
-  function plot(canvas, series, unit, timeLabels, archivedMwPerUnit = null) {
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+  function plot(canvas, series, unit, labels, originalScale = null) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
     const ratio = window.devicePixelRatio || 1;
     canvas.width = w * ratio;
     canvas.height = h * ratio;
     const ctx = canvas.getContext("2d");
     ctx.scale(ratio, ratio);
-    let low = Infinity, high = -Infinity;
-    for (const { values } of series) for (const value of values) {
-      low = Math.min(low, value);
-      high = Math.max(high, value);
-    }
-    const margin = Math.max(1, (high - low) * .08);
-    low -= margin;
-    high += margin;
-    const right = w - (archivedMwPerUnit === null ? 16 : 62);
-    const x = i => 60 + i * (right - 60) / Math.max(1, timeLabels.length - 1);
-    const y = value => 26 + (high - value) * (h - 57) / (high - low);
-    ctx.font = "12px system-ui";
+    const bounds = series.flatMap(trace => trace.values);
     ctx.fillStyle = "#48616a";
+    ctx.font = "12px system-ui";
+    if (!bounds.length) {
+      ctx.fillText("Choose a series to display.", 12, 24);
+      return;
+    }
+    const low = Math.min(...bounds), high = Math.max(...bounds);
+    const margin = Math.max(0.01, (high - low) * .08);
+    const right = w - (originalScale === null ? 16 : 62);
+    const x = i => 60 + i * (right - 60) / Math.max(1, labels.length - 1);
+    const y = value => 26 + (high + margin - value) * (h - 58) / (high - low + 2 * margin);
     ctx.fillText(unit, 12, 16);
-    if (archivedMwPerUnit !== null) {
+    if (originalScale !== null) {
       ctx.textAlign = "right";
       ctx.fillText("Original (MW)", w - 7, 16);
     }
@@ -110,78 +61,157 @@
       ctx.lineTo(right, y(value));
       ctx.stroke();
       ctx.textAlign = "right";
-      ctx.fillText(value.toFixed(0), 54, y(value) + 4);
-      if (archivedMwPerUnit !== null) {
+      ctx.fillText(value.toFixed(high - low < 20 ? 2 : 0), 54, y(value) + 4);
+      if (originalScale !== null) {
         ctx.textAlign = "left";
-        ctx.fillText((value * archivedMwPerUnit).toFixed(0), right + 6, y(value) + 4);
+        ctx.fillText((value * originalScale).toFixed(0), right + 6, y(value) + 4);
       }
     }
-    const ticks = Math.min(timeLabels.length, w < 530 ? 4 : 8);
+    const ticks = Math.min(labels.length, w < 530 ? 4 : 7);
     ctx.textAlign = "center";
-    for (let tick = 0; tick < ticks; tick++) {
-      const index = Math.round(tick * (timeLabels.length - 1) / Math.max(1, ticks - 1));
-      ctx.fillText(timeLabels[index], x(index), h - 9);
+    for (let i = 0; i < ticks; i++) {
+      const index = Math.round(i * (labels.length - 1) / Math.max(1, ticks - 1));
+      ctx.fillText(labels[index], x(index), h - 9);
     }
-    for (const { values, color, dash = [] } of series) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.7;
-      ctx.setLineDash(dash);
+    for (const trace of series) {
+      ctx.strokeStyle = trace.color;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash(trace.dash || []);
       ctx.beginPath();
-      values.forEach((value, index) => index ? ctx.lineTo(x(index), y(value)) : ctx.moveTo(x(0), y(value)));
+      trace.values.forEach((value, index) => index ? ctx.lineTo(x(index), y(value)) : ctx.moveTo(x(0), y(value)));
       ctx.stroke();
     }
   }
 
-  function draw() {
-    const oneDay = range.value === "day" || days === 1;
-    const shown = oneDay ? firstDay : rows;
-    const archived = shown.map(row => row[1]);
-    const timeLabels = shown.map(row => oneDay ? row[0].slice(11) : row[0].slice(5, 10));
-    document.querySelector("#week-period").textContent = oneDay ?
-      `${firstDate} · First day · Québec local time` :
-      `${firstDate} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
-    if (!input.value || !input.validity.valid) {
-      summary.textContent = `Enter a whole station count between 0 and ${stations}.`;
-      return;
-    }
-    const count = input.valueAsNumber;
-    const province = scale.value === "province";
-    const kwPerMw = 1000;
-    const localShare = Number(share.value);
-    siteEquivalent.textContent = Math.round(1 / localShare).toLocaleString("en-CA");
-    const baseline = province ? archived : archived.map(value => value * localShare * kwPerMw);
-    const multiplier = province ? 1 / (localShare * kwPerMw) : 1;
-    const effects = [
-      { values: shown.map(row => multiplier * row[2].slice(0, count).reduce((sum, power) => sum + power, 0)),
-        color: "#00746e", dash: [6, 3] },
-      { values: shown.map(row => multiplier * row[3]), color: "#6045ad", dash: [2, 3] }
-    ];
-    if (hasForest) effects.push({
-      values: shown.map(row => multiplier * row[4]), color: "#9b5510", dash: [8, 3, 2, 3]
-    });
-    const adjusted = effects.map(trace => ({
-      ...trace, values: baseline.map((value, i) => value + trace.values[i])
+  function legend(element, series) {
+    element.replaceChildren(...series.map(trace => {
+      const label = document.createElement("span");
+      label.style.color = trace.color;
+      label.textContent = trace.name;
+      return label;
     }));
-    const unit = province ? "MW" : "kW";
-    plot(demand, [{ values: baseline, color: "#617684" }, ...adjusted],
-      province ? "Québec demand (MW)" : "Modeled local demand (kW)", timeLabels,
-      province ? null : 1 / (localShare * kwPerMw));
-    plot(delta, [{ values: shown.map(() => 0), color: "#617684" }, ...effects],
-      `Change in demand (${unit}) · negative means relief`, timeLabels);
-    const peakChange = adjusted.map(trace => signed(peak(trace.values) - peak(baseline)));
-    summary.textContent = `${oneDay ? "First-day" : "Weekly"} peak change · MPC (${count} stations) ${peakChange[0]} ${unit} · learned policy (${stations} stations) ${peakChange[1]} ${unit}.`;
-    if (hasForest) {
-      summary.textContent += ` Random forest (${stations} stations) ${peakChange[2]} ${unit}.`;
-    }
-    demand.setAttribute("aria-label", province ? "Archived and adjusted Québec demand in MW" :
-      "Archived Hydro-Québec demand in MW on the right and local demand in kW on the left");
-    delta.setAttribute("aria-label", `Demand change in ${unit}`);
   }
 
-  input.addEventListener("input", draw);
-  scale.addEventListener("change", draw);
-  share.addEventListener("change", draw);
-  range.addEventListener("change", draw);
-  new ResizeObserver(draw).observe(demand);
-  draw();
+  function drawWeek() {
+    const week = selectedWeek();
+    const oneDay = controls.range.value === "day";
+    const days = oneDay ? week.days.slice(0, 1) : week.days;
+    const rows = days.flatMap(day => day.samples);
+    const labels = days.flatMap(day => day.samples.map(row => oneDay ? row[0] : day.date.slice(5)));
+    byId("week-period").textContent = `${oneDay ? days[0].date : dateRange(week)} · Québec local time`;
+    const share = Number(controls.share.value);
+    byId("site-equivalent").textContent = Math.round(1 / share).toLocaleString("en-CA");
+    if (!controls.stations.value || !controls.stations.validity.valid) {
+      byId("week-result").textContent = "Enter a whole MPC station count between 0 and 20.";
+      return;
+    }
+    const count = controls.stations.valueAsNumber;
+    const province = controls.scale.value === "province";
+    const unit = province ? "MW" : "kW";
+    const archived = rows.map(row => row[1] * (province ? 1 : 1000 * share));
+    const multiplier = province ? 1 / (1000 * share) : 1;
+    const effects = controllers.map((trace, index) => ({
+      ...trace, values: rows.map(row => multiplier * (index === 0
+        ? row[2].slice(0, count).reduce((sum, value) => sum + value, 0) : row[2 + index]))
+    })).filter(trace => toggles.get(trace.id).checked);
+    const showBase = toggles.get("base").checked;
+    const adjusted = effects.map(trace => ({...trace, values: archived.map((value, i) => value + trace.values[i])}));
+    const original = showBase ? [{...baselineStyle, values: archived}] : [];
+    const zero = showBase ? [{...baselineStyle, values: rows.map(() => 0)}] : [];
+    plot(byId("week-demand"), [...original, ...adjusted], `Demand (${unit})`, labels,
+      province ? null : 1 / (1000 * share));
+    plot(byId("week-delta"), [...zero, ...effects], `Fleet effect (${unit}) · negative means relief`, labels);
+    legend(byId("week-legend"), [...original, ...effects]);
+    const change = adjusted.map(trace =>
+      `${trace.name} ${signed(peak(trace.values) - peak(archived))} ${unit}`);
+    byId("week-result").textContent = change.length ?
+      `${oneDay ? "First-day" : "Weekly"} peak change · ${change.join(" · ")}.` :
+      "Select a controller to see its change from the base demand.";
+  }
+
+  function addRow(table, values) {
+    const row = table.insertRow();
+    for (const value of values) row.insertCell().textContent = value;
+  }
+
+  function drawTables() {
+    const cad = controls.metric.value === "cad";
+    const head = byId("home-peaks-head"), body = byId("home-daily-peaks"), totals = byId("metrics");
+    head.replaceChildren();
+    body.replaceChildren();
+    totals.replaceChildren();
+    for (const label of ["Date", ...controllers.map(trace => `${trace.name} (${cad ? "CAD" : "kW"})`)]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      head.append(cell);
+    }
+    for (const day of selectedWeek().days) {
+      addRow(body, [day.date, ...(cad ? day.costs.map(value => money.format(-value)) :
+        day.reductions.map(signed))]);
+    }
+    byId("home-results-units").textContent = cad
+      ? "Energy savings equal export revenue minus charging cost, relative to zero EV energy cost without the fleet. These figures use all 20 stations."
+      : "Peak reduction equals the original daily peak minus adjusted daily peak. Positive values mean relief. These figures use all 20 stations.";
+    const days = selectedWeek().days;
+    const dayCount = days.length;
+    byId("summary-scope").textContent = `${controls.reserve.value}% minimum SoC · ${dayCount} matched days.`;
+    for (const [index, values] of dataset().summary.entries()) {
+      addRow(totals, [controllers[index].name, ...values.slice(0, 2).map(value => `${value}/${dayCount}`),
+        money.format(values[2])]);
+    }
+    const [mpc] = dataset().summary;
+    byId("headline").textContent =
+      `At a ${controls.reserve.value}% reserve, MPC lowered the peak on ${mpc[0]} of ${dayCount} days. Its best daily reduction was ${peak(days.map(day => day.reductions[0])).toFixed(2)} kW.`;
+  }
+
+  function refreshDays() {
+    const previous = controls.day.selectedIndex;
+    controls.day.replaceChildren(...selectedWeek().days.map((day, i) => new Option(day.date, String(i))));
+    controls.day.selectedIndex = Math.max(0, previous);
+  }
+
+  function drawReplay() {
+    const day = selectedWeek().days[Number(controls.day.value)];
+    const mode = controls.signal.value;
+    const rows = day.samples;
+    let series;
+    if (mode === "province") {
+      series = [{...baselineStyle, values: rows.map(row => row[1])}];
+    } else if (mode === "site") {
+      series = controllers.map((trace, i) => ({...trace, values: rows.map(row => row[5 + i])}));
+      series.push({...cap, values: rows.map(row => row[8])});
+    } else {
+      series = controllers.map((trace, i) => ({...trace, values: rows.map(row => i === 0
+        ? row[2].reduce((sum, power) => sum + power, 0) : row[2 + i])}));
+    }
+    plot(byId("chart"), series, controls.signal.selectedOptions[0].textContent, rows.map(row => row[0]));
+    legend(byId("legend"), series);
+    byId("day-result").textContent =
+      `${day.date} · Peak reduction · ${controllers.map((trace, i) =>
+        `${trace.name} ${signed(day.reductions[i])} kW`).join(" · ")}.`;
+  }
+
+  function refresh() {
+    refreshDays();
+    drawWeek();
+    drawTables();
+    drawReplay();
+  }
+
+  for (const select of [controls.reserve, controls.tableReserve]) {
+    select.addEventListener("change", () => {
+      controls.reserve.value = controls.tableReserve.value = select.value;
+      refresh();
+    });
+  }
+  controls.metric.addEventListener("change", drawTables);
+  controls.stations.addEventListener("input", drawWeek);
+  for (const input of [controls.range, controls.scale, controls.share, ...toggles.values()]) {
+    input.addEventListener("change", drawWeek);
+  }
+  controls.day.addEventListener("change", drawReplay);
+  controls.signal.addEventListener("change", drawReplay);
+  new ResizeObserver(() => { drawWeek(); drawReplay(); }).observe(byId("week-demand"));
+  refresh();
 })();
