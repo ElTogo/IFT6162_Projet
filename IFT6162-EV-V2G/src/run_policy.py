@@ -3,6 +3,7 @@
 import json
 from argparse import ArgumentParser
 from pathlib import Path
+from datetime import date, timedelta
 from time import perf_counter
 
 import numpy as np
@@ -12,22 +13,27 @@ from commute import apply_commute, commute_directory
 
 from environment import PROJECT, RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
+from home import apply_home, home_directory
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from observations import SLOTS, encode_observation
 from policy import load_policy
 
 
-def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False):
+def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False, home=False):
     env.reset(seed=seed)
+    if home and (commute or hydro is None):
+        raise ValueError("Home sessions require Hydro-Québec demand and exclude workplace sessions.")
     if hydro is None:
         apply_hydro_demand(env)
-    if commute:
+    if home:
+        apply_home(env, seed)
+    elif commute:
         apply_commute(env, seed)
     rows = []
     for step in range(env.simulation_length):
         started = perf_counter()
         observation = encode_observation(env, target_kw, hydro=hydro)
-        if commute:
+        if commute or home:
             action, diagnostics = policy.action_for_observation(env, observation, commute=True)
         else:
             action, diagnostics = policy.action_for_observation(env, observation)
@@ -37,7 +43,7 @@ def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False):
         row = record_step(env, action, runtime, target_kw=target_kw if hydro is None else None,
                           hydro=hydro)
         rows.append(dict(
-            controller="policy", seed=seed, scenario="hydro_quebec",
+            controller="policy", seed=seed, scenario="hydro_quebec_home" if home else "hydro_quebec",
             **row, observation=json.dumps(observation.tolist()), **diagnostics,
         ))
         if row["terminated"] or row["truncated"]:
@@ -86,25 +92,35 @@ closed-loop interface and gives performance measurements for this seed.
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--seed", type=int, default=121)
+    parser.add_argument("--seed", type=int)
     parser.add_argument("--target-kw", type=float, default=70)
-    parser.add_argument("--commute", action="store_true", help="Use the commuter checkpoint and sessions.")
-    parser.add_argument("--stations", type=int, default=SLOTS)
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--commute", action="store_true", help="Use the commuter checkpoint and sessions.")
+    scenario.add_argument("--home", action="store_true", help="Use the home checkpoint and consecutive episodes.")
+    parser.add_argument("--stations", type=int)
+    parser.add_argument("--days", type=int, default=7)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
     source.add_argument("--live", action="store_true", help="Simulate the grid peak policy from a live snapshot.")
     args = parser.parse_args()
+    if args.seed is None:
+        args.seed = 123 if args.home else 121
+    if args.stations is None:
+        args.stations = 20 if args.home else SLOTS
+    if args.home and (args.archive is None or args.days < 1 or args.seed < 0):
+        parser.error("--home requires --archive, positive days, and a nonnegative seed.")
     if args.commute and not (args.archive or args.live):
         parser.error("--commute requires --archive or --live.")
-    if args.stations < 1 or (args.stations != SLOTS and not args.commute):
-        parser.error("A non-default station count requires --commute and must be positive.")
+    if args.stations < 1 or (args.stations != SLOTS and not (args.commute or args.home)):
+        parser.error("A non-default station count requires --commute or --home and must be positive.")
     if not np.isfinite(args.target_kw):
         parser.error("The site target must be finite.")
     models = PROJECT / "models"
     results = RESULTS
     hydro, start = None, None
     if args.archive or args.live:
-        mode = commute_directory(args.stations) if args.commute else "grid_peak"
+        mode = (home_directory(args.stations, args.days) if args.home
+                else commute_directory(args.stations) if args.commute else "grid_peak")
         models /= mode
         results /= mode
         if args.live:
@@ -114,10 +130,15 @@ def main():
                 start = start.replace(hour=5, minute=0)
         else:
             hydro = HydroDemand.from_archive(args.archive.resolve())
-            start = hydro.replay_starts()[-1]
+            start = hydro.consecutive_start(args.days, args.seed) if args.home else hydro.replay_starts()[-1]
     config = json.loads((models / "training_config.json").read_text(encoding="utf-8"))
     if any(args.seed in config[split]["seeds"] for split in ("train", "validation")):
         parser.error("Select a seed absent from training and validation.")
+    if args.home:
+        dates = [date.fromisoformat(name.rsplit("_", 1)[-1])
+                 for split in ("train", "validation") for name in config[split]["scenarios"]]
+        if any(abs(start.date() - previous) <= timedelta(days=args.days) for previous in dates):
+            parser.error("The replay and its forecast history overlap the train or validation weeks.")
 
     torch.set_num_threads(1)
     policy = load_policy(models / "policy_best.pt")
@@ -129,9 +150,11 @@ def main():
     if not (policy.scale > 0).all():
         raise ValueError("The checkpoint normalizer must have positive scales.")
 
-    env = make_environment(args.seed, start=start, stations=args.stations)
+    env = make_environment(args.seed, start=start, stations=args.stations,
+                           days=args.days if args.home else None)
     try:
-        rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute)
+        rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute,
+                       home=args.home)
     finally:
         env.close()
     metrics = summarize_episode(rows)

@@ -1,0 +1,5 @@
+# Control method
+
+The state includes each connected battery’s energy, rated power and declared departure, plus current site background load and transformer caps. The disturbance includes arriving vehicles, solar and base load, and utility demand. Signed per-port power changes battery energy over each 0.25-hour step. The MPC uses a linear battery approximation and minimizes the maximum of forecast provincial demand plus net EV power through the remaining Québec calendar day, subject to power, battery, departure and aggregated transformer constraints. The 70% threshold is hard in the commuter MPC, and early recovery provides a buffer for taper and headroom changes.
+
+The neural network maps the same observation to the MPC’s first signed action. It was trained by supervised imitation using separate dates and seeds. Instantaneous filtering preserves local limits and the departure floor; MPC recovery handles cars below that floor. AFAP requests full charging through the instantaneous filter. The perfect-demand benchmark is evaluated separately with archived future demand.

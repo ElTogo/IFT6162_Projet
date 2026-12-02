@@ -13,7 +13,8 @@ from torch.utils.data import DataLoader
 
 from dataset import dummy_dataset, load_datasets
 from commute import commute_directory
-from observations import HORIZON, grid_peak_observation_size
+from home import home_directory
+from observations import HORIZON, SLOT_WIDTH, grid_peak_observation_size
 from policy import Policy, load_policy
 
 
@@ -130,10 +131,24 @@ def main():
         action_size = train.tensors[1].shape[1]
         if observation_size == grid_peak_observation_size(action_size):
             scenarios = train_meta["scenarios"] + validation_meta["scenarios"]
-            commute = [name.startswith("hydro_quebec_grid_peak_commute_") for name in scenarios]
-            if any(commute) and not all(commute):
-                parser.error("Use commute labels in both splits, or in neither split.")
-            mode = commute_directory(action_size) if any(commute) else "grid_peak"
+            modes = {name.removeprefix("hydro_quebec_grid_peak_").rsplit("_", 1)[0]
+                     for name in scenarios}
+            if "home" in modes:
+                if modes != {"home"} or not train_meta["scenarios"] or not validation_meta["scenarios"]:
+                    parser.error("Use home labels in both splits.")
+                clock = action_size * SLOT_WIDTH
+                durations = {round(float(split.tensors[0][0, clock + 1] *
+                                         split.tensors[0][0, clock + 2]) / 24)
+                             for split in (train, validation)}
+                if len(durations) != 1 or min(durations) < 1:
+                    parser.error("Use matching whole-day home episodes in both splits.")
+                mode = home_directory(action_size, durations.pop())
+            elif "commute" in modes:
+                if modes != {"commute"}:
+                    parser.error("Use commute labels in both splits, or in neither split.")
+                mode = commute_directory(action_size)
+            else:
+                mode = "grid_peak"
             models /= mode
             results /= mode
             models.mkdir(parents=True, exist_ok=True)

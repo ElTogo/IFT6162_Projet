@@ -221,6 +221,42 @@ that many recorded stations to the archived provincial demand, without
 rerunning MPC for each count. Pass `--website-asset` to write directly to
 `assets/week.js` in a separate `gh-pages` checkout.
 
+## Home charging replay
+
+```powershell
+conda run -n IFT6162 python -s src/replay_week.py --scenario home
+```
+
+All EVs are plugged in at 100% at the start. Each EV independently has a
+70% chance of leaving on a weekday. Departure and return times are sampled
+around 09:00 and 17:00 Québec time, with a one-hour standard deviation.
+EVs that skip the trip stay connected around the clock. All EVs stay home
+on weekends.
+
+A return starts a new session at full capacity less a sampled 1–20 kWh.
+For small batteries the draw is limited to the energy above the reserve,
+so an EV can never reconnect below it. The model uses 70.01% as a hard
+minimum while connected and at unplugging. The exact return time and
+return energy are unavailable to MPC before arrival.
+
+Home outputs go to `results/consecutive_home/`. Use `--website-asset` to
+export a home trace explicitly.
+
+To generate home MPC labels, train the separate 20-action policy, and
+evaluate it on the held-out week:
+
+```powershell
+conda run -n IFT6162 python -s src/generate_dataset.py --home --archive data/hydro_quebec_archive.csv
+conda run -n IFT6162 python -s src/train.py --train data/grid_peak_home_20_7d/train/mpc.npz --validation data/grid_peak_home_20_7d/val/mpc.npz
+conda run -n IFT6162 python -s src/run_policy.py --home --archive data/hydro_quebec_archive.csv
+```
+
+The default splits use two training weeks and one week each for validation
+and test, with separate dates, forecast histories, and EV seeds. The
+checkpoint is in `models/grid_peak_home_20_7d/`. The policy uses the same
+instantaneous safety filter as the commuter policy, with the home reserve
+from each vehicle's observation and simulator state.
+
 ## Frozen course evaluation
 
 After generating the 20-port commuter dataset and training its checkpoint,

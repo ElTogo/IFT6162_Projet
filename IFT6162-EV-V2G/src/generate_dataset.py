@@ -1,18 +1,36 @@
 """Generate whole-episode Hydro-Québec MPC demonstrations."""
 
 from argparse import ArgumentParser
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
 
-from environment import PROJECT, make_environment
+from environment import PROJECT, RESULTS, make_environment
 from commute import commute_directory
 from hydro_demand import HydroDemand
+from home import home_directory
+from metrics import quebec_peaks, write_csv
 from observations import SLOT_WIDTH, SLOTS, base_observation_size, grid_peak_observation_size
 from run_mpc import rollout
 
 
 SPLITS = {"train": range(100, 117), "val": range(117, 120), "test": range(120, 124)}
+HOME_SPLITS = {"train": (110, 111), "val": (118,), "test": (123,)}
+
+
+def home_starts(hydro, days):
+    starts = {}
+    for seed in (123, 110, 111, 118):
+        for offset in range(100):
+            start = hydro.consecutive_start(days, seed + offset)
+            if all(abs(start.date() - other.date()) > timedelta(days=days)
+                   for other in starts.values()):
+                starts[seed] = start
+                break
+        else:
+            raise ValueError("Could not choose non-overlapping home weeks and forecast histories.")
+    return starts
 
 
 def save_split(name, examples, data_root=PROJECT / "data"):
@@ -46,18 +64,30 @@ def save_split(name, examples, data_root=PROJECT / "data"):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, help="Historical CSV. Enables provincial grid peak labels.")
-    parser.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
-    parser.add_argument("--stations", type=int, default=SLOTS)
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
+    scenario.add_argument("--home", action="store_true", help="Use consecutive residential episodes.")
+    parser.add_argument("--stations", type=int)
+    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--home-split", choices=tuple(HOME_SPLITS))
     args = parser.parse_args()
-    if args.commute and args.archive is None:
-        parser.error("--commute requires --archive.")
-    if args.stations < 1 or (args.stations != SLOTS and not args.commute):
-        parser.error("A non-default station count requires --commute and must be positive.")
+    stations = args.stations if args.stations is not None else (20 if args.home else SLOTS)
+    if (args.commute or args.home) and args.archive is None:
+        parser.error("--commute and --home require --archive.")
+    if stations < 1 or (stations != SLOTS and not (args.commute or args.home)):
+        parser.error("A non-default station count requires --commute or --home and must be positive.")
+    if args.days < 1 or (args.home_split and not args.home):
+        parser.error("Use positive days and only pass --home-split with --home.")
     hydro = HydroDemand.from_archive(args.archive.resolve()) if args.archive else None
     starts = {}
     data_root = PROJECT / "data"
-    if hydro is not None:
-        data_root /= commute_directory(args.stations) if args.commute else "grid_peak"
+    splits = SPLITS
+    if args.home:
+        data_root /= home_directory(stations, args.days)
+        starts = home_starts(hydro, args.days)
+        splits = {args.home_split: HOME_SPLITS[args.home_split]} if args.home_split else HOME_SPLITS
+    elif hydro is not None:
+        data_root /= commute_directory(stations) if args.commute else "grid_peak"
         seeds = [seed for split in SPLITS.values() for seed in split]
         dates = hydro.replay_starts()
         if len(dates) < len(seeds):
@@ -67,9 +97,11 @@ def main():
         order = np.random.default_rng(42).permutation(seeds[:-1]).tolist() + seeds[-1:]
         starts = dict(zip(order, selected, strict=True))
     datasets = {}
-    env = make_environment(100, start=starts.get(100), stations=args.stations)
+    initial_seed = next(iter(splits.values()))[0]
+    env = make_environment(initial_seed, start=starts.get(initial_seed), stations=stations,
+                           days=args.days if args.home else None)
     try:
-        for name, seeds in SPLITS.items():
+        for name, seeds in splits.items():
             examples = []
             for seed in seeds:
                 if hydro is None:
@@ -77,11 +109,18 @@ def main():
                 else:
                     env.sim_starting_date = starts[seed].replace(tzinfo=None)
                     episode = list(rollout(env, seed, objective="grid_peak", hydro=hydro,
-                                          commute=args.commute))
+                                          commute=args.commute, home=args.home))
                 failures = [row["step"] for _, _, row in episode
                             if row["status"] not in ("optimal", "idle")]
                 if failures:
                     raise RuntimeError(f"Seed {seed}: failed solves at {failures}; no labels saved.")
+                if args.home and name == "test":
+                    directory = RESULTS / data_root.name
+                    directory.mkdir(parents=True, exist_ok=True)
+                    peaks = quebec_peaks([row for _, _, row in episode], hydro)
+                    write_csv(directory / f"mpc_daily_peaks_seed_{seed}.csv", peaks)
+                if args.home:
+                    print(f"Completed home seed {seed}, starting {starts[seed].date()}.", flush=True)
                 examples.extend(episode)
             datasets[name] = examples
     finally:

@@ -18,3 +18,5 @@ __pycache__/
 /results/grid_peak_commute/
 /data/grid_peak_commute_*/
 /results/grid_peak_commute_*/
+/data/grid_peak_home_*/
+/results/grid_peak_home_*/

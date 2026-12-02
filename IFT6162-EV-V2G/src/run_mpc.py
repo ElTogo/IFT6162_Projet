@@ -10,6 +10,7 @@ from commute import apply_commute, commute_directory
 
 from environment import RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
+from home import apply_home
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from mpc_teacher import MPCTeacher
 from observations import encode_observation
@@ -17,17 +18,21 @@ from safety_filter import filter_action
 
 
 def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, commute=False,
-            perfect_forecast=False, station_trace=False):
+            perfect_forecast=False, station_trace=False, home=False):
     env.reset(seed=seed)
+    if home and (commute or objective != "grid_peak"):
+        raise ValueError("Home sessions require grid peak mode without workplace sessions.")
     if objective == "grid_peak":
         if hydro is None:
             raise ValueError("Grid peak mode requires Hydro-Québec demand.")
     else:
         hydro = None
         apply_hydro_demand(env)
-    teacher = MPCTeacher(objective, station_count=len(env.charging_stations), hard_departure=commute)
-    mode = "grid_peak_commute" if commute else "grid_peak"
-    if commute:
+    teacher = MPCTeacher(objective, station_count=len(env.charging_stations), hard_departure=commute or home)
+    mode = "grid_peak_home" if home else "grid_peak_commute" if commute else "grid_peak"
+    if home:
+        apply_home(env, seed)
+    elif commute:
         apply_commute(env, seed)
     for step in range(env.simulation_length):
         decision_started = perf_counter()
@@ -36,7 +41,7 @@ def rollout(env, seed, objective="load_leveling", target_kw=70, *, hydro=None, c
             obs = np.append(obs, [-env.charge_prices[0, step], env.discharge_prices[0, step]])
         started = perf_counter()
         action = teacher.get_action(obs)
-        if commute and not teacher.last_solve["infeasible"]:
+        if (commute or home) and not teacher.last_solve["infeasible"]:
             action, _ = filter_action(env, action, protect_departure=True)
         elapsed = perf_counter() - started
         if not env.action_space.contains(action):
