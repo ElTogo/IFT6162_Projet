@@ -1,11 +1,6 @@
 (() => {
-  const { weeks, targetKw } = window.dailyTarget;
-  const weekSelect = document.querySelector("#week-select");
-  const seriesStyle = [
-    { name: "Hedged MPC", color: "#00746e", dash: [6, 3] },
-    { name: "Random forest", color: "#9b5510", dash: [8, 3, 2, 3] },
-    { name: "Neural policy", color: "#6045ad", dash: [2, 3] }
-  ];
+  const { rows, stations, days, peaks, policy: checks } = window.homeWeek;
+  const input = document.querySelector("#station-count");
   const scale = document.querySelector("#grid-scale");
   const share = document.querySelector("#grid-share");
   const siteEquivalent = document.querySelector("#site-equivalent");
@@ -14,34 +9,23 @@
   const summary = document.querySelector("#week-result");
   const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
   const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
+  input.value = stations;
+  input.max = stations;
+  const archived = rows.map(row => row[1]);
+  const timeLabels = rows.map(row => days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
+  document.querySelector("#station-range").textContent = `0–${stations}. The policy trace always uses all ${stations}.`;
+  document.querySelector("#week-period").textContent =
+    `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
   document.querySelector("#week-scenario-notes").textContent =
-    "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. The emergency reserve stays above 70% SoC.";
-  const totalDays = weeks.reduce((total, week) => total + week.days.length, 0);
-  const total = (index, key) => weeks.reduce((sum, week) => sum + week.metrics[index][key], 0);
-  const dateRange = week => `${week.days[0][0]} to ${week.days.at(-1)[0]}`;
-  for (const [i, week] of weeks.entries()) weekSelect.add(new Option(dateRange(week), i));
-  document.querySelector("#headline").textContent =
-    `Hedged MPC lowered the modeled daily peak by at least ${targetKw} kW on ${total(0, "days_target_met")} of ${totalDays} held-out days. The random forest lowered it on ${total(1, "days_shaved")} days and reached the ${targetKw} kW target on ${total(1, "days_target_met")}.`;
-  const allChecks = weeks.flatMap(week => week.metrics);
+    "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. Returning cars start at full charge minus a sampled trip, with a continuous emergency reserve above 70%.";
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
   document.querySelector("#home-policy-checks").textContent =
-    `Across the three weeks and all controllers, the lowest connected SoC was ${(100 * Math.min(...allChecks.map(row => row.min_soc))).toFixed(3)}%. Total departure shortfall was ${allChecks.reduce((sum, row) => sum + row.departure_shortfall_kwh, 0).toFixed(2)} kWh, and measured transformer violations were ${allChecks.reduce((sum, row) => sum + row.import_overload_kwh + row.export_overload_kwh, 0).toFixed(2)} kWh.`;
-  for (const [index, trace] of seriesStyle.entries()) {
-    const row = document.querySelector("#home-total-peaks").insertRow();
-    [trace.name, "days_shaved", "days_target_met", "days_raised"].map(
-      (value, i) => i ? `${total(index, value)}/${totalDays}` : value).forEach(value => {
+    `Across ${rows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
+  for (const date of Object.keys(peaks.mpc)) {
+    const row = document.querySelector("#home-daily-peaks").insertRow();
+    [date, signed(peaks.mpc[date]), signed(peaks.policy[date])].forEach(value => {
       row.insertCell().textContent = value;
     });
-  }
-
-  function drawTable() {
-    const week = weeks[Number(weekSelect.value)];
-    document.querySelector("#home-daily-caption").textContent = `Selected week · ${dateRange(week)}`;
-    const table = document.querySelector("#home-daily-peaks");
-    table.replaceChildren();
-    for (const [date, ...reductions] of week.days) {
-      const row = table.insertRow();
-      [date, ...reductions.map(signed)].forEach(value => { row.insertCell().textContent = value; });
-    }
   }
 
   function plot(canvas, series, unit, timeLabels, archivedMwPerUnit = null) {
@@ -101,20 +85,22 @@
   }
 
   function draw() {
-    const week = weeks[Number(weekSelect.value)];
-    const { rows } = week;
-    document.querySelector("#week-period").textContent = `${dateRange(week)} · Québec local time`;
-    const archived = rows.map(row => row[1]);
-    const timeLabels = rows.map(row => row[0].slice(5, 10));
+    if (!input.value || !input.validity.valid) {
+      summary.textContent = `Enter a whole station count between 0 and ${stations}.`;
+      return;
+    }
+    const count = input.valueAsNumber;
     const province = scale.value === "province";
     const kwPerMw = 1000;
     const localShare = Number(share.value);
     siteEquivalent.textContent = Math.round(1 / localShare).toLocaleString("en-CA");
     const baseline = province ? archived : archived.map(value => value * localShare * kwPerMw);
     const multiplier = province ? 1 / (localShare * kwPerMw) : 1;
-    const effects = seriesStyle.map((style, index) => ({
-      ...style, values: rows.map(row => multiplier * row[2 + index])
-    }));
+    const effects = [
+      { values: rows.map(row => multiplier * row[2].slice(0, count).reduce((sum, power) => sum + power, 0)),
+        color: "#00746e", dash: [6, 3] },
+      { values: rows.map(row => multiplier * row[3]), color: "#6045ad", dash: [2, 3] }
+    ];
     const adjusted = effects.map(trace => ({
       ...trace, values: baseline.map((value, i) => value + trace.values[i])
     }));
@@ -125,17 +111,15 @@
     plot(delta, [{ values: rows.map(() => 0), color: "#617684" }, ...effects],
       `Change in demand (${unit}) · negative means relief`, timeLabels);
     const peakChange = adjusted.map(trace => signed(peak(trace.values) - peak(baseline)));
-    summary.textContent = "Weekly peak change · " +
-      seriesStyle.map((trace, i) => `${trace.name} ${peakChange[i]} ${unit}`).join(" · ") + ".";
+    summary.textContent = `Weekly peak change · MPC (${count} stations) ${peakChange[0]} ${unit} · learned policy (${stations} stations) ${peakChange[1]} ${unit}.`;
     demand.setAttribute("aria-label", province ? "Archived and adjusted Québec demand in MW" :
       "Archived Hydro-Québec demand in MW on the right and local demand in kW on the left");
     delta.setAttribute("aria-label", `Demand change in ${unit}`);
   }
 
-  weekSelect.addEventListener("change", () => { drawTable(); draw(); });
+  input.addEventListener("input", draw);
   scale.addEventListener("change", draw);
   share.addEventListener("change", draw);
   new ResizeObserver(draw).observe(demand);
-  drawTable();
   draw();
 })();

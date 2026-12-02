@@ -8,36 +8,37 @@
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/results.js" defer></script>
 <script src="assets/replay.js" defer></script>
-<script src="assets/daily-target.js" defer></script>
+<script src="assets/home-week.js" defer></script>
 <script src="assets/week-chart.js" defer></script>
 </head>
 <body>
 <header><div class="wrap">
 <nav><span>IFT6162 · Final project</span><a href="https://github.com/ElTogo/IFT6162_Projet">Repository</a></nav>
 <h1>Can parked EVs shave Québec’s electricity peak?</h1>
-<p id="headline" class="lead">Comparing three controllers on held-out Hydro-Québec demand weeks.</p>
+<p id="headline" class="lead">Comparing three charging controllers on the same four held-out demand traces.</p>
 </div></header>
 <main class="wrap">
 <section aria-labelledby="week-heading">
 <h2 id="week-heading">Home charging over a full week</h2>
 <p id="week-period"></p>
-<div class="controls"><label>Held-out week <select id="week-select"></select></label>
+<div class="controls"><label>MPC stations to include
+<input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
+<small id="station-range"></small></label>
 <label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option><option value="0.00001">0.001%</option></select></label>
 <label>Demand scale <select id="grid-scale"><option value="local">One modeled site</option><option value="province">Québec-wide extrapolation</option></select></label></div>
-<p>Each trace uses the same 20-station home fleet and archived demand. In the local view, the right axis shows original Québec demand in MW and the left axis shows the modeled site's share in kW. The Québec-wide extrapolation assumes <span id="site-equivalent"></span> identical sites dispatch at the same time.</p>
+<p>The chart overlays archived Hydro-Québec demand with demand adjusted by MPC and by the learned policy. In the local view, read the original demand in MW on the right axis and the selected share in kW on the left. The Québec-wide view assumes <span id="site-equivalent"></span> identical sites dispatch at the same time.</p>
 <p id="week-scenario-notes"></p>
 <div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
-<p class="week-legend"><span>Original Hydro-Québec demand</span><span>Hedged MPC</span><span>Random forest</span><span>Neural policy</span></p></div>
-<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the home fleet"></canvas></div>
+<p class="week-legend"><span>Original Hydro-Québec demand</span><span>Demand with MPC</span><span>Demand with learned policy</span></p></div>
+<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
 <p id="week-result" aria-live="polite"></p>
 </section>
-<section><h2>Daily peak results</h2>
+<section><h2>Home policy on the held-out week</h2>
 <p id="home-policy-checks"></p>
-<div class="table-scroll"><table><caption>All three held-out weeks</caption><thead><tr><th>Controller</th><th>Days lower</th><th>Days at ≥1 kW</th><th>Days higher</th></tr></thead><tbody id="home-total-peaks"></tbody></table></div>
-<p>Positive values mean the 20-station fleet lowered the day's peak. The daily figures below show one simulated site, in kW.</p>
-<div class="table-scroll"><table><caption id="home-daily-caption">Selected week</caption><thead><tr><th>Date</th><th>Hedged MPC</th><th>Random forest</th><th>Neural policy</th></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
+<p>Positive values mean the controller lowered the day's peak relative to archived Hydro-Québec demand. These results use all 20 stations at one simulated site.</p>
+<div class="table-scroll"><table><thead><tr><th>Date</th><th>Online MPC (kW)</th><th>Learned policy (kW)</th></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
 </section>
-<section aria-labelledby="replay"><h2 id="replay">Earlier workplace comparison</h2>
+<section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>
 <p>Switch the historical demand trace and view how all three controllers responded. The fleet has twenty one-port chargers on a single 100 kW transformer.</p>
 <div class="controls">
 <label>Workday <select id="day"></select></label>
@@ -50,8 +51,8 @@
 <p>At each 15-minute step, a signed charger command changes battery energy and site load. Current state includes connected vehicles, battery energy, departure targets and transformer headroom. Arrivals, solar output, base load and provincial demand vary over time. Scheduling matters because energy discharged now reduces what remains available at departure.</p>
 <div class="methods">
 <article><h3>Charge as fast as possible</h3><p>Requests maximum charging at occupied ports. The same instantaneous transformer filter caps the command.</p></article>
-<article><h3>Home MPC</h3><p>Uses separate daily peak targets across midnight and prefers 1.25 kW of net export to hedge forecast timing errors. Battery and transformer constraints take priority.</p></article>
-<article><h3>Home learned policies</h3><p>A neural network and a random forest imitate MPC commands, with extra weight on intervals near the daily peak. Their checkpoints were selected on separate validation weeks.</p></article>
+<article><h3>Online MPC</h3><p>Minimizes forecast peak demand plus fleet power over the remaining day. It replans every 15 minutes and enforces battery limits and a 70% departure floor.</p></article>
+<article><h3>Learned policy</h3><p>A neural network imitates MPC commands. A safety filter limits dispatch, and MPC handles recovery when a connected EV is below its departure floor.</p></article>
 </div>
 </section>
 <section><h2>Held-out results</h2>
