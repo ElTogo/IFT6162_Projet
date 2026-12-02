@@ -9,6 +9,7 @@
 <script src="assets/results.js" defer></script>
 <script src="assets/replay.js" defer></script>
 <script src="assets/week.js" defer></script>
+<script src="assets/home-week.js" defer></script>
 <script src="assets/week-chart.js" defer></script>
 </head>
 <body>
@@ -19,19 +20,27 @@
 </div></header>
 <main class="wrap">
 <section aria-labelledby="week-heading">
-<h2 id="week-heading">What can one charging site change?</h2>
+<h2 id="week-heading">Home and workplace charging</h2>
 <p id="week-period"></p>
-<div class="controls"><label>Charging stations to include
+<div class="controls"><label>Charging scenario <select id="week-scenario"><option value="home">Home</option><option value="workplace">Workplace</option></select></label>
+<label>Controller <select id="week-controller"><option value="mpc">Online MPC</option><option value="policy">Learned policy</option></select></label>
+<label>Charging stations to include
 <input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
 <small id="station-range"></small></label>
 <label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option><option value="0.00001">0.001%</option></select></label>
 <label>Demand scale <select id="grid-scale"><option value="local">One modeled site</option><option value="province">Québec-wide extrapolation</option></select></label>
 <label>Time window <select id="week-window"><option value="peak">Peak hour</option><option value="week">Entire replay</option></select></label></div>
 <p>The archived Hydro-Québec trace is shown on the same graph as demand with the selected stations. In the local view, read the original demand in MW on the right axis and the selected share in kW on the left. The Québec-wide view assumes <span id="site-equivalent"></span> identical sites follow the recorded dispatch at the same time.</p>
+<p id="week-scenario-notes"></p>
 <div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
 <p class="week-legend"><span>Original Hydro-Québec demand</span><span>Demand with selected stations</span></p></div>
 <div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
 <p id="week-result" aria-live="polite"></p>
+</section>
+<section><h2>Home policy on the held-out week</h2>
+<p id="home-policy-checks"></p>
+<p>Positive values mean the controller lowered the day's peak relative to archived Hydro-Québec demand. These results use all 20 stations at one simulated site.</p>
+<div class="table-scroll"><table><thead><tr><th>Date</th><th>Online MPC (kW)</th><th>Learned policy (kW)</th></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
 </section>
 <section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>
 <p>Switch the historical demand trace and view how all three controllers responded. The fleet has twenty one-port chargers on a single 100 kW transformer.</p>

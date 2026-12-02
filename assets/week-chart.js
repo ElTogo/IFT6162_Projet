@@ -1,6 +1,8 @@
 (() => {
-  const { rows, stations, days } = window.commuteWeek;
+  const datasets = { home: window.homeWeek, workplace: window.commuteWeek };
   const input = document.querySelector("#station-count");
+  const scenario = document.querySelector("#week-scenario");
+  const controller = document.querySelector("#week-controller");
   const scale = document.querySelector("#grid-scale");
   const share = document.querySelector("#grid-share");
   const siteEquivalent = document.querySelector("#site-equivalent");
@@ -8,16 +10,19 @@
   const demand = document.querySelector("#week-demand");
   const delta = document.querySelector("#week-delta");
   const summary = document.querySelector("#week-result");
-  const archived = rows.map(row => row[1]);
   const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
-  const peakHour = rows[archived.indexOf(peak(archived))][0].slice(0, 13);
-  const peakStart = rows.findIndex(row => row[0].startsWith(peakHour));
-  const samplesInPeakHour = rows.filter(row => row[0].startsWith(peakHour)).length;
-  input.max = stations;
-  input.value = stations;
-  document.querySelector("#station-range").textContent = `Enter a whole number from 0 to ${stations}.`;
-  document.querySelector("#week-period").textContent =
-    `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
+  const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
+  input.value = datasets.home.stations;
+  const { peaks, policy: checks, rows: homeRows } = datasets.home;
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  document.querySelector("#home-policy-checks").textContent =
+    `Across ${homeRows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
+  for (const date of Object.keys(peaks.mpc)) {
+    const row = document.querySelector("#home-daily-peaks").insertRow();
+    [date, signed(peaks.mpc[date]), signed(peaks.policy[date])].forEach(value => {
+      row.insertCell().textContent = value;
+    });
+  }
 
   function plot(canvas, series, unit, timeLabels, archivedMwPerUnit = null) {
     const w = canvas.clientWidth;
@@ -76,12 +81,31 @@
   }
 
   function draw() {
-    if (!input.value || !input.validity.valid) {
+    const home = scenario.value === "home";
+    const { rows, stations, days } = datasets[scenario.value];
+    controller.options[1].disabled = !home;
+    if (!home) controller.value = "mpc";
+    const policy = controller.value === "policy";
+    input.disabled = policy;
+    input.max = stations;
+    document.querySelector("#station-range").textContent = policy ?
+      `Policy trace covers all ${stations} stations.` : `Enter a whole number from 0 to ${stations}.`;
+    document.querySelector("#week-period").textContent =
+      `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
+    document.querySelector("#week-scenario-notes").textContent = home ?
+      "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. Returning cars start at full charge minus a sampled trip, with a continuous emergency reserve above 70%." :
+      "Workplace EVs arrive around 08:00 and leave around 17:00 on weekdays. The MPC replay includes recorded power at each station.";
+    if (!policy && (!input.value || !input.validity.valid)) {
       summary.textContent = `Enter a whole station count between 0 and ${stations}.`;
       return;
     }
-    const count = input.valueAsNumber;
-    const sitePower = rows.map(row => row[2].slice(0, count).reduce((total, power) => total + power, 0));
+    const count = policy ? stations : input.valueAsNumber;
+    const sitePower = rows.map(row => policy ? row[3] :
+      row[2].slice(0, count).reduce((total, power) => total + power, 0));
+    const archived = rows.map(row => row[1]);
+    const peakHour = rows[archived.indexOf(peak(archived))][0].slice(0, 13);
+    const peakStart = rows.findIndex(row => row[0].startsWith(peakHour));
+    const samplesInPeakHour = rows.filter(row => row[0].startsWith(peakHour)).length;
     const province = scale.value === "province";
     const kwPerMw = 1000;
     const localShare = Number(share.value);
@@ -101,7 +125,6 @@
       { values: visible(effect), color: "#00746e" }],
       `Change in demand (${unit}) · negative means relief`, timeLabels);
     const peakChange = peak(adjusted) - peak(baseline);
-    const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
     summary.textContent = `${zoom ? `Zoomed to the baseline peak hour, ${rows[peakStart][0]}. ` : ""}Peak change across the full replay with ${count} of ${stations} stations per site: ${signed(peakChange)} ${unit}.`;
     demand.setAttribute("aria-label", province ? "Archived and adjusted Québec demand in MW" :
       "Archived Hydro-Québec demand in MW on the right and local demand in kW on the left");
@@ -109,6 +132,8 @@
   }
 
   input.addEventListener("input", draw);
+  scenario.addEventListener("change", draw);
+  controller.addEventListener("change", draw);
   scale.addEventListener("change", draw);
   share.addEventListener("change", draw);
   windowSize.addEventListener("change", draw);
