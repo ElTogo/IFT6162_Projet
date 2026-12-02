@@ -27,3 +27,6 @@ select{font:inherit;border:1px solid #8ca4aa;border-radius:.25rem;background:whi
 .peak-difference{display:block;font-size:.85em;color:var(--muted)}
 .fleet-effect{margin-top:.7rem}
 #week-delta{height:clamp(155px,24vw,220px)}
+.trace-controls{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;margin:1rem 0;border:1px solid var(--line);border-radius:.35rem;padding:.7rem}
+.trace-controls legend{font-weight:650;padding:0 .3rem}.trace-controls label{display:flex;align-items:center;gap:.35rem}
+.trace-controls input{accent-color:var(--teal)}
