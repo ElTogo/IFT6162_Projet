@@ -1,0 +1,13 @@
+min_soc_percent,controller,days,days_shaved,days_target_met,days_raised,mean_daily_reduction_kw,mean_weekly_energy_cost_cad,minimum_connected_soc_percent,departure_shortfall_kwh,transformer_overload_kwh
+50,online_mpc,21,21,21,0,1.0714,-43.009,50.0174,0.0,0.0
+50,forest_depth12,21,21,19,0,1.0425,-36.2212,50.0174,0.0,0.0
+50,neural_epoch40,21,17,6,4,0.7535,-39.77,50.0174,0.0,0.0
+60,online_mpc,21,21,21,0,1.0803,-43.0753,60.0174,0.0,0.0
+60,forest_depth6,21,21,16,0,1.0318,-35.7366,60.0172,0.0,0.0
+60,neural_epoch15,21,19,7,2,0.8591,-41.6046,60.013,0.0,0.0
+70,online_mpc,21,21,21,0,1.0774,-43.1347,70.0114,0.0,0.0
+70,forest_depth6,21,21,11,0,0.9557,-33.4986,70.0114,0.0,0.0
+70,neural_epoch40,21,12,8,9,0.6531,-38.1193,70.0114,0.0,0.0
+80,online_mpc,21,21,21,0,1.0749,-43.3907,80.0109,0.0,0.0
+80,forest_depth6,21,21,7,0,0.9387,-31.0807,80.0109,0.0,0.0
+80,neural_epoch15,21,16,5,5,0.5439,-32.1406,80.0109,0.0,0.0
