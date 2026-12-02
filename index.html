@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="assets/style.css">
 <script src="assets/results.js" defer></script>
 <script src="assets/replay.js" defer></script>
+<script src="assets/week.js" defer></script>
+<script src="assets/week-chart.js" defer></script>
 </head>
 <body>
 <header><div class="wrap">
@@ -16,6 +18,18 @@
 <p id="headline" class="lead">Comparing three charging controllers on the same four held-out demand traces.</p>
 </div></header>
 <main class="wrap">
+<section aria-labelledby="week-heading">
+<h2 id="week-heading">Québec demand over a consecutive week</h2>
+<p id="week-period"></p>
+<div class="controls"><label>Charging stations to include
+<input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
+<small id="station-range"></small></label></div>
+<p>The adjusted trace adds the recorded MPC power of the first selected stations to archived Hydro-Québec demand. Changing the count reuses those commands from the same replay.</p>
+<div class="plot"><canvas id="week-demand" role="img" aria-label="Archived and adjusted Québec demand in megawatts"></canvas>
+<p class="week-legend"><span>Archived demand</span><span>Demand with selected stations</span></p></div>
+<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in Québec demand from the selected stations, in kilowatts"></canvas></div>
+<p id="week-result" aria-live="polite"></p>
+</section>
 <section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>
 <p>Switch the historical demand trace and view how all three controllers responded. The fleet has twenty one-port chargers on a single 100 kW transformer.</p>
 <div class="controls">

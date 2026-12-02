@@ -17,3 +17,10 @@ select{font:inherit;border:1px solid #8ca4aa;border-radius:.25rem;background:whi
 .methods{display:grid;gap:1.15rem;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));margin-top:1.4rem}.methods article{border-top:3px solid var(--teal);padding-top:.75rem}.methods p{margin:.45rem 0 0}
 .table-scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:.65rem;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
 @media(max-width:420px){.wrap{width:calc(100% - 1rem)}th,td{padding:.5rem}}
+#station-count{width:8rem;padding:.45rem .65rem;border:1px solid #8ca4aa;border-radius:.25rem;font:inherit;color:var(--ink)}
+#station-range{font-weight:400;color:var(--muted)}
+.week-legend{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.35rem .5rem;font-size:.9rem}
+.week-legend span::before{content:"";display:inline-block;width:1.1rem;border-top:2px solid #617684;margin-right:.35rem;vertical-align:middle}
+.week-legend span+span::before{border-top:2px dashed #00746e}
+.fleet-effect{margin-top:.7rem}
+#week-delta{height:clamp(155px,24vw,220px)}
