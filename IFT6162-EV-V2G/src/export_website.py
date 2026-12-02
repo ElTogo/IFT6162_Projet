@@ -1,14 +1,15 @@
-"""Export the matched SoC sweep, including measured per-port MPC power."""
+"""Export measured trajectories for the home peak-minimization sweep."""
 
 import csv
 import json
+from argparse import ArgumentParser
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
-from environment import PROJECT, RESULTS, make_environment
-from home import apply_home
+from currency import CAD_PER_EUR
+from environment import PROJECT, RESULTS
 from hydro_demand import QUEBEC
 
 
@@ -17,84 +18,63 @@ def read_rows(path):
         return list(csv.DictReader(stream))
 
 
-def station_power(env, rows):
-    """Recover per-port measurements by replaying the stored commands, without solving MPC."""
-    for row in rows:
-        env.step(np.asarray(json.loads(row["actions"]), dtype=float))
-        values = [float(station.current_power_output) for station in env.charging_stations]
-        np.testing.assert_allclose(sum(values), float(row["ev_power_kw"]), atol=1e-6, rtol=0)
-        np.testing.assert_allclose(sum(tr.current_power for tr in env.transformers),
-                                   float(row["p_grid_kw"]), atol=1e-6, rtol=0)
-        yield [round(value, 5) for value in values]
+def load_peak_week(reserve):
+    """Read the matched held-out replay for one peak-minimization reserve."""
+    home = RESULTS / f"grid_peak_home_20_7d_{reserve}soc"
+    mpc = RESULTS / f"consecutive_home_{reserve}soc/mpc_trajectory.csv"
+    traces = [read_rows(mpc), *[read_rows(home / f"trajectories/{name}_smoke_seed_123.csv")
+                               for name in ("policy", "random_forest")]]
+    days = {}
+    daily_powers = {}
+    for mpc_row, neural, forest in zip(*traces, strict=True):
+        rows = (mpc_row, neural, forest)
+        stamp, demand = mpc_row["quebec_interval"], mpc_row["quebec_demand_mw"]
+        if any((row["quebec_interval"], row["quebec_demand_mw"], row["seed"]) != (stamp, demand, "123")
+               for row in rows):
+            raise ValueError("Reference trajectories must share intervals, demand and seed 123.")
+        local = datetime.fromisoformat(stamp).astimezone(QUEBEC)
+        date = local.date().isoformat()
+        day = days.setdefault(date, dict(date=date, samples=[], costs=[0, 0, 0]))
+        powers = json.loads(mpc_row["station_power_kw"])
+        if len(powers) != 20:
+            raise ValueError("The sweep requires 20 charging stations.")
+        np.testing.assert_allclose(sum(powers), float(mpc_row["ev_power_kw"]), atol=1e-6, rtol=0)
+        fleet_powers = [float(row["ev_power_kw"]) for row in rows]
+        daily_powers.setdefault(date, []).append([float(demand), *fleet_powers])
+        day["samples"].append([local.strftime("%H:%M"), float(demand), [round(value, 5) for value in powers],
+                               round(float(neural["ev_power_kw"]), 5), round(float(forest["ev_power_kw"]), 5),
+                               *[round(float(row["p_grid_kw"]), 5) for row in rows], float(mpc_row["p_limit_kw"])])
+        for index, row in enumerate(rows):
+            if "net_energy_cost_cad" in row:
+                day["costs"][index] += float(row["net_energy_cost_cad"])
+            else:
+                day["costs"][index] += CAD_PER_EUR * float(row["net_energy_cost_eur"])
+    if len(days) != 7 or any(len(day["samples"]) != 96 for day in days.values()):
+        raise ValueError("The reference replay must contain seven full days.")
+    summaries = [[0, 0, 0.0] for _ in traces]
+    for day in days.values():
+        powers = daily_powers[day["date"]]
+        original = max(row[0] for row in powers)
+        day["reductions"] = [
+            1000 * (original - max(row[0] + row[index] / 1000 for row in powers))
+            for index in (1, 2, 3)
+        ]
+        for index, reduction in enumerate(day["reductions"]):
+            summary = summaries[index]
+            summary[0] += int(reduction > 1e-5)
+            summary[1] += int(reduction < -1e-5)
+            summary[2] += day["costs"][index]
+    return dict(summary=summaries, weeks=[dict(seed=123, days=list(days.values()))])
 
 
-def export():
-    reserves = (50, 60, 70, 80)
-    data = {}
-    env = None
-    try:
-        for reserve in reserves:
-            folder = f"daily_peak_home_hedged_{reserve}soc_mlp256"
-            directory = RESULTS / folder
-            metadata = json.loads((PROJECT / "models" / folder / "training_config.json").read_text())
-            if metadata["min_soc"] != reserve / 100 or metadata["currency"] != "CAD":
-                raise ValueError(f"Unexpected experiment settings for {folder}.")
-            controllers = ["online_mpc", metadata["selected"]["neural"], metadata["selected"]["forest"]]
-            metrics = read_rows(directory / "heldout_metrics.csv")
-            peaks = {(row["controller"], int(row["seed"]), row["quebec_date"]): float(row["peak_reduction_kw"])
-                     for row in read_rows(directory / "heldout_daily_peaks.csv")}
-            sweep = read_rows(RESULTS / "soc_sweep_summary.csv")
-            aggregate = [next(row for row in sweep if int(row["min_soc_percent"]) == reserve
-                              and row["controller"] == name) for name in controllers]
-            summary = [[int(row[key]) for key in ("days_shaved", "days_target_met", "days_raised")]
-                       + [float(row["mean_weekly_energy_cost_cad"])] for row in aggregate]
-            weeks = []
-            for seed in metadata["splits"]["test"]:
-                start = datetime.fromisoformat(metadata["start_dates"][str(seed)])
-                trajectories = [read_rows(directory / f"{controller}_seed_{seed}.csv")
-                                for controller in controllers]
-                if env is None:
-                    env = make_environment(seed, start=start, days=metadata["days"],
-                                           stations=metadata["stations"])
-                env.sim_starting_date = start
-                env.reset(seed=seed)
-                apply_home(env, seed, min_soc=reserve / 100)
-                days = {}
-                for powers, *records in zip(station_power(env, trajectories[0]), *trajectories, strict=True):
-                    mpc, neural, forest = records
-                    stamp = mpc["quebec_interval"]
-                    demand = mpc["quebec_demand_mw"]
-                    if any((row["quebec_interval"], row["quebec_demand_mw"], row["p_limit_kw"])
-                           != (stamp, demand, mpc["p_limit_kw"]) for row in (neural, forest)):
-                        raise ValueError(f"Controller traces do not align for seed {seed}.")
-                    local = datetime.fromisoformat(stamp).astimezone(QUEBEC)
-                    date = local.date().isoformat()
-                    day = days.setdefault(date, dict(date=date, samples=[], costs=[0, 0, 0],
-                                                     reductions=[peaks[name, seed, date] for name in controllers]))
-                    day["samples"].append([
-                        local.strftime("%H:%M"), float(demand), powers,
-                        round(float(neural["ev_power_kw"]), 5), round(float(forest["ev_power_kw"]), 5),
-                        *[round(float(row["p_grid_kw"]), 5) for row in records], float(mpc["p_limit_kw"])
-                    ])
-                    for i, row in enumerate(records):
-                        day["costs"][i] += float(row["net_energy_cost_cad"])
-                for i, name in enumerate(controllers):
-                    recorded = next(float(row["net_energy_cost_cad"]) for row in metrics
-                                    if row["controller"] == name and int(row["seed"]) == seed)
-                    np.testing.assert_allclose(sum(day["costs"][i] for day in days.values()), recorded,
-                                               atol=1e-8, rtol=0)
-                if len(days) != metadata["days"] or any(len(day["samples"]) != 96 for day in days.values()):
-                    raise ValueError(f"Incomplete days for seed {seed}.")
-                weeks.append(dict(seed=seed, days=list(days.values())))
-                print(f"Verified {reserve}% reserve, week starting {start.date()}.", flush=True)
-            data[reserve] = dict(summary=summary, weeks=weeks)
-    finally:
-        if env is not None:
-            env.close()
-    output = PROJECT.parent / "website/assets/soc-sweep.js"
-    output.write_text("window.socSweep = " + json.dumps(data, separators=(",", ":")) + ";\n",
+def export_peak_sweep(output):
+    data = {str(reserve): load_peak_week(reserve) for reserve in (50, 60, 70, 80)}
+    output.write_text("window.peakSweep = " + json.dumps(data, separators=(",", ":")) + ";\n",
                       encoding="utf-8")
+    print("Exported four peak-minimization reserves.", flush=True)
 
 
 if __name__ == "__main__":
-    export()
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=PROJECT.parent / "website/assets/peak-sweep.js")
+    export_peak_sweep(parser.parse_args().output)

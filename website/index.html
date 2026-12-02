@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Can parked EVs shave Québec’s electricity peak?</title>
-<meta name="description" content="Compare home EV controllers on held-out Hydro-Québec demand at four battery reserves.">
+<meta name="description" content="Compare peak-minimizing home EV controllers on a held-out Hydro-Québec week at four battery reserves.">
 <link rel="stylesheet" href="assets/style.css">
-<script src="assets/soc-sweep.js?v=1" defer></script>
-<script src="assets/week-chart.js?v=soc-sweep-1" defer></script>
+<script src="assets/peak-sweep.js?v=1" defer></script>
+<script src="assets/week-chart.js?v=peak-sweep-1" defer></script>
 </head>
 <body>
 <header><div class="wrap">
 <nav><span>IFT6162 · Final project</span><a href="https://github.com/ElTogo/IFT6162_Projet">Repository</a></nav>
 <h1>Can parked EVs shave Québec’s electricity peak?</h1>
-<p id="headline" class="lead">Comparing online MPC, a neural policy, and a random forest on three held-out home-charging weeks.</p>
+<p id="headline" class="lead">Comparing online MPC, a neural policy, and a random forest on archived Hydro-Québec demand.</p>
 </div></header>
 <main class="wrap">
 <section aria-labelledby="week-heading">
@@ -21,7 +21,6 @@
 <p id="week-period"></p>
 <div class="controls">
 <label>Minimum SoC <select id="chart-soc"><option value="50">50%</option><option value="60" selected>60%</option><option value="70">70%</option><option value="80">80%</option></select></label>
-<label>Held-out week <select id="week-select"></select></label>
 <label>MPC stations to include
 <input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
 <small id="station-range"></small></label>
@@ -60,17 +59,17 @@
 <section><h2>What the controllers decide</h2>
 <p>At each 15-minute step, a signed charger command changes battery energy and site load. Current state includes connected vehicles, battery energy, departure targets and transformer headroom. Arrivals, solar output, base load and provincial demand vary over time. Scheduling matters because energy discharged now reduces what remains available at departure.</p>
 <div class="methods">
-<article><h3>Online MPC</h3><p>Plans across midnight with separate daily peak targets and prefers 1.25 kW of net export to hedge peak-timing errors. Battery and transformer limits take priority.</p></article>
-<article><h3>Neural policy</h3><p>Two 256-unit hidden layers imitate MPC actions. Training gives extra weight to intervals near the daily peak.</p></article>
-<article><h3>Random forest</h3><p>A multi-output forest learns from the same weighted MPC labels. Both learned checkpoints are selected on separate closed-loop validation weeks.</p></article>
+<article><h3>Online MPC</h3><p>Peak minimization reduces the maximum forecast demand after adding EV power. It replans at each step and applies the first action within battery and transformer limits.</p></article>
+<article><h3>Neural policy</h3><p>Two 256-unit hidden layers imitate MPC actions. Each reserve uses a separately trained model.</p></article>
+<article><h3>Random forest</h3><p>A multi-output forest learns MPC actions. At each reserve, the forest and neural policy are trained on the same MPC demonstrations.</p></article>
 </div>
 </section>
-<section><h2>Held-out results across all three weeks</h2>
+<section><h2>Results for the selected reserve</h2>
 <p id="summary-scope"></p>
-<div class="table-scroll"><table><thead><tr><th>Controller</th><th>Days lower</th><th>Days at ≥1 kW</th><th>Days higher</th><th>Mean weekly<br>energy cost (CAD)</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<div class="table-scroll"><table><thead><tr><th>Controller</th><th>Days lower</th><th>Days higher</th><th>Mean weekly<br>energy cost (CAD)</th></tr></thead><tbody id="metrics"></tbody></table></div>
 </section>
 <section><h2>Verification and limitations</h2>
-<p>Test seeds were excluded from training and validation. Each controller replayed the same seeded sessions and physical conditions. We checked action and SoC bounds, departure targets, transformer violations and energy accounting. Historical provincial demand is hourly and held constant across its four quarter-hour intervals.</p>
+<p>The three controllers replayed the same held-out week and vehicle sessions at each reserve. When a higher reserve leaves less than 20 kWh available for a trip, the simulated trip energy is capped at that amount. Historical provincial demand is hourly and held constant across its four quarter-hour intervals.</p>
 <p>EV2Gym models an aggregate transformer cap without feeder voltages. The Québec-wide chart extrapolates identical dispatch across sites. Energy cost uses EV2Gym's bundled tariffs, converted to CAD at C$1.5782 per euro using the Bank of Canada 2025 annual average. It excludes driver remuneration and station revenue. The separate hindsight benchmark uses advance knowledge of demand and vehicle schedules.</p>
 <p><a href="https://arxiv.org/abs/2404.01849">EV2Gym paper</a> · <a href="https://www.hydroquebec.com/documents-donnees/donnees-ouvertes/historique-demande-electricite-quebec/">Hydro-Québec archive</a></p>
 </section>

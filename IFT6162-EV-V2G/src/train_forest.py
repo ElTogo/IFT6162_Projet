@@ -16,11 +16,14 @@ from train import PROJECT, dataset_metadata
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--stations", type=int, default=20)
+    parser.add_argument("--min-soc", type=int, choices=(50, 60, 70, 80))
     parser.add_argument("--days", type=int, default=7)
     args = parser.parse_args()
     if min(args.stations, args.days) < 1:
         parser.error("Stations and days must be positive.")
     folder = home_directory(args.stations, args.days)
+    if args.min_soc is not None:
+        folder = f"{folder}_{args.min_soc}soc"
     data = PROJECT / "data" / folder
     models = PROJECT / "models" / folder
     paths = (data / "train/mpc.npz", data / "val/mpc.npz")

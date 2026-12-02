@@ -9,7 +9,7 @@ import numpy as np
 from environment import PROJECT, RESULTS, make_environment
 from commute import commute_directory
 from hydro_demand import HydroDemand
-from home import home_directory
+from home import HOME_MIN_SOC, home_directory
 from metrics import quebec_peaks, write_csv
 from observations import SLOT_WIDTH, SLOTS, base_observation_size, grid_peak_observation_size
 from run_mpc import rollout
@@ -68,6 +68,7 @@ def main():
     scenario.add_argument("--commute", action="store_true", help="Use paid weekday commuter sessions.")
     scenario.add_argument("--home", action="store_true", help="Use consecutive residential episodes.")
     parser.add_argument("--stations", type=int)
+    parser.add_argument("--min-soc", type=int, choices=(50, 60, 70, 80))
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--home-split", choices=tuple(HOME_SPLITS))
     args = parser.parse_args()
@@ -76,14 +77,16 @@ def main():
         parser.error("--commute and --home require --archive.")
     if stations < 1 or (stations != SLOTS and not (args.commute or args.home)):
         parser.error("A non-default station count requires --commute or --home and must be positive.")
-    if args.days < 1 or (args.home_split and not args.home):
-        parser.error("Use positive days and only pass --home-split with --home.")
+    if args.days < 1 or ((args.home_split or args.min_soc is not None) and not args.home):
+        parser.error("Use positive days and use --home-split and --min-soc only with --home.")
     hydro = HydroDemand.from_archive(args.archive.resolve()) if args.archive else None
     starts = {}
     data_root = PROJECT / "data"
     splits = SPLITS
     if args.home:
         data_root /= home_directory(stations, args.days)
+        if args.min_soc is not None:
+            data_root = data_root.with_name(f"{data_root.name}_{args.min_soc}soc")
         starts = home_starts(hydro, args.days)
         splits = {args.home_split: HOME_SPLITS[args.home_split]} if args.home_split else HOME_SPLITS
     elif hydro is not None:
@@ -96,6 +99,7 @@ def main():
         # Interleave dates across splits. Reserve the latest window for test replay.
         order = np.random.default_rng(42).permutation(seeds[:-1]).tolist() + seeds[-1:]
         starts = dict(zip(order, selected, strict=True))
+    min_soc = HOME_MIN_SOC if args.min_soc is None else args.min_soc / 100
     datasets = {}
     initial_seed = next(iter(splits.values()))[0]
     env = make_environment(initial_seed, start=starts.get(initial_seed), stations=stations,
@@ -109,7 +113,7 @@ def main():
                 else:
                     env.sim_starting_date = starts[seed].replace(tzinfo=None)
                     episode = list(rollout(env, seed, objective="grid_peak", hydro=hydro,
-                                          commute=args.commute, home=args.home))
+                                          commute=args.commute, home=args.home, min_soc=min_soc))
                 failures = [row["step"] for _, _, row in episode
                             if row["status"] not in ("optimal", "idle")]
                 if failures:

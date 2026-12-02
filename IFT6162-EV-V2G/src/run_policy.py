@@ -101,7 +101,7 @@ def main():
     parser.add_argument("--stations", type=int)
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--min-soc", type=int, choices=(50, 60, 70, 80),
-                        help="Override the home runtime reserve. Legacy checkpoints default to 70%%.")
+                        help="Load the home checkpoints trained at this reserve. Omit to use legacy checkpoints.")
     parser.add_argument("--controller", choices=("neural", "forest", "both"), default="neural")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
@@ -129,6 +129,8 @@ def main():
     if args.archive or args.live:
         mode = (home_directory(args.stations, args.days) if args.home
                 else commute_directory(args.stations) if args.commute else "grid_peak")
+        if args.home and args.min_soc is not None:
+            mode = f"{mode}_{args.min_soc}soc"
         models /= mode
         results /= mode
         if args.live:
@@ -141,9 +143,9 @@ def main():
             start = hydro.consecutive_start(args.days, args.seed) if args.home else hydro.replay_starts()[-1]
     config = json.loads((models / "training_config.json").read_text(encoding="utf-8"))
     checkpoint_reserve = config.get("min_soc", 0.70) if args.home else HOME_MIN_SOC
-    min_soc = checkpoint_reserve if args.min_soc is None else args.min_soc / 100
-    if args.home and min_soc != checkpoint_reserve:
-        results = results.with_name(f"{results.name}_{args.min_soc}soc")
+    min_soc = checkpoint_reserve
+    if args.min_soc is not None and min_soc != args.min_soc / 100:
+        parser.error("The requested reserve does not match the checkpoint configuration.")
     if any(args.seed in config[split]["seeds"] for split in ("train", "validation")):
         parser.error("Select a seed absent from training and validation.")
     if args.home:

@@ -1,13 +1,13 @@
 (() => {
   const controls = {
     reserve: document.querySelector("#chart-soc"), tableReserve: document.querySelector("#table-soc"),
-    week: document.querySelector("#week-select"), stations: document.querySelector("#station-count"),
+    stations: document.querySelector("#station-count"),
     range: document.querySelector("#week-range"), scale: document.querySelector("#grid-scale"),
     share: document.querySelector("#grid-share"), metric: document.querySelector("#home-results-view"),
     day: document.querySelector("#day"), signal: document.querySelector("#signal")
   };
   const byId = id => document.getElementById(id);
-  if (!window.socSweep) {
+  if (!window.peakSweep) {
     byId("week-result").textContent = "The replay data did not load. Reload the page to try again.";
     return;
   }
@@ -22,16 +22,12 @@
   const money = new Intl.NumberFormat("en-CA", {style: "currency", currency: "CAD", currencyDisplay: "code"});
   const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
   const peak = values => Math.max(...values);
-  const dataset = () => window.socSweep[controls.reserve.value];
-  const selectedWeek = () => dataset().weeks[Number(controls.week.value)];
+  const dataset = () => window.peakSweep[controls.reserve.value];
+  const selectedWeek = () => dataset().weeks[0];
   const dateRange = week => `${week.days[0].date} to ${week.days.at(-1).date}`;
   controls.stations.max = 20;
   controls.stations.value = 20;
   byId("station-range").textContent = "0–20. Neural and forest traces always use all 20.";
-
-  for (const [index, week] of dataset().weeks.entries()) {
-    controls.week.add(new Option(dateRange(week), String(index)));
-  }
 
   function plot(canvas, series, unit, labels, originalScale = null) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -157,14 +153,16 @@
     byId("home-results-units").textContent = cad
       ? "Energy savings equal export revenue minus charging cost, relative to zero EV energy cost without the fleet. These figures use all 20 stations."
       : "Peak reduction equals the original daily peak minus adjusted daily peak. Positive values mean relief. These figures use all 20 stations.";
-    byId("summary-scope").textContent = `${controls.reserve.value}% minimum SoC · 21 matched days. All controllers met the reserve with zero departure shortfall and measured transformer violations.`;
+    const days = selectedWeek().days;
+    const dayCount = days.length;
+    byId("summary-scope").textContent = `${controls.reserve.value}% minimum SoC · ${dayCount} matched days.`;
     for (const [index, values] of dataset().summary.entries()) {
-      addRow(totals, [controllers[index].name, ...values.slice(0, 3).map(value => `${value}/21`),
-        money.format(values[3])]);
+      addRow(totals, [controllers[index].name, ...values.slice(0, 2).map(value => `${value}/${dayCount}`),
+        money.format(values[2])]);
     }
-    const [mpc, neural, forest] = dataset().summary;
+    const [mpc] = dataset().summary;
     byId("headline").textContent =
-      `At a ${controls.reserve.value}% reserve, MPC met the 1 kW daily target on ${mpc[1]} of 21 held-out days, the random forest on ${forest[1]}, and the neural policy on ${neural[1]}.`;
+      `At a ${controls.reserve.value}% reserve, MPC lowered the peak on ${mpc[0]} of ${dayCount} days. Its best daily reduction was ${peak(days.map(day => day.reductions[0])).toFixed(2)} kW.`;
   }
 
   function refreshDays() {
@@ -201,15 +199,12 @@
     drawReplay();
   }
 
-  controls.reserve.addEventListener("change", () => {
-    controls.tableReserve.value = controls.reserve.value;
-    refresh();
-  });
-  controls.tableReserve.addEventListener("change", () => {
-    controls.reserve.value = controls.tableReserve.value;
-    refresh();
-  });
-  controls.week.addEventListener("change", refresh);
+  for (const select of [controls.reserve, controls.tableReserve]) {
+    select.addEventListener("change", () => {
+      controls.reserve.value = controls.tableReserve.value = select.value;
+      refresh();
+    });
+  }
   controls.metric.addEventListener("change", drawTables);
   controls.stations.addEventListener("input", drawWeek);
   for (const input of [controls.range, controls.scale, controls.share, ...toggles.values()]) {
