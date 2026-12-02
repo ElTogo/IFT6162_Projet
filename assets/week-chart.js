@@ -5,6 +5,7 @@
   const input = document.querySelector("#station-count");
   const scale = document.querySelector("#grid-scale");
   const share = document.querySelector("#grid-share");
+  const range = document.querySelector("#week-range");
   const siteEquivalent = document.querySelector("#site-equivalent");
   const demand = document.querySelector("#week-demand");
   const delta = document.querySelector("#week-delta");
@@ -13,12 +14,10 @@
   const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
   input.value = stations;
   input.max = stations;
-  const archived = rows.map(row => row[1]);
-  const timeLabels = rows.map(row => days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
+  const firstDate = rows[0][0].slice(0, 10);
+  const firstDay = rows.filter(row => row[0].startsWith(firstDate));
   document.querySelector("#station-range").textContent =
     `0–${stations}. ${hasForest ? "Both learned traces use" : "The neural trace uses"} all ${stations}.`;
-  document.querySelector("#week-period").textContent =
-    `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
   document.querySelector("#week-scenario-notes").textContent =
     "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. Returning cars start at full charge minus a sampled trip, with a continuous emergency reserve above 70%.";
   const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -90,6 +89,13 @@
   }
 
   function draw() {
+    const oneDay = range.value === "day" || days === 1;
+    const shown = oneDay ? firstDay : rows;
+    const archived = shown.map(row => row[1]);
+    const timeLabels = shown.map(row => oneDay ? row[0].slice(11) : row[0].slice(5, 10));
+    document.querySelector("#week-period").textContent = oneDay ?
+      `${firstDate} · First day · Québec local time` :
+      `${firstDate} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
     if (!input.value || !input.validity.valid) {
       summary.textContent = `Enter a whole station count between 0 and ${stations}.`;
       return;
@@ -102,12 +108,12 @@
     const baseline = province ? archived : archived.map(value => value * localShare * kwPerMw);
     const multiplier = province ? 1 / (localShare * kwPerMw) : 1;
     const effects = [
-      { values: rows.map(row => multiplier * row[2].slice(0, count).reduce((sum, power) => sum + power, 0)),
+      { values: shown.map(row => multiplier * row[2].slice(0, count).reduce((sum, power) => sum + power, 0)),
         color: "#00746e", dash: [6, 3] },
-      { values: rows.map(row => multiplier * row[3]), color: "#6045ad", dash: [2, 3] }
+      { values: shown.map(row => multiplier * row[3]), color: "#6045ad", dash: [2, 3] }
     ];
     if (hasForest) effects.push({
-      values: rows.map(row => multiplier * row[4]), color: "#9b5510", dash: [8, 3, 2, 3]
+      values: shown.map(row => multiplier * row[4]), color: "#9b5510", dash: [8, 3, 2, 3]
     });
     const adjusted = effects.map(trace => ({
       ...trace, values: baseline.map((value, i) => value + trace.values[i])
@@ -116,10 +122,10 @@
     plot(demand, [{ values: baseline, color: "#617684" }, ...adjusted],
       province ? "Québec demand (MW)" : "Modeled local demand (kW)", timeLabels,
       province ? null : 1 / (localShare * kwPerMw));
-    plot(delta, [{ values: rows.map(() => 0), color: "#617684" }, ...effects],
+    plot(delta, [{ values: shown.map(() => 0), color: "#617684" }, ...effects],
       `Change in demand (${unit}) · negative means relief`, timeLabels);
     const peakChange = adjusted.map(trace => signed(peak(trace.values) - peak(baseline)));
-    summary.textContent = `Weekly peak change · MPC (${count} stations) ${peakChange[0]} ${unit} · learned policy (${stations} stations) ${peakChange[1]} ${unit}.`;
+    summary.textContent = `${oneDay ? "First-day" : "Weekly"} peak change · MPC (${count} stations) ${peakChange[0]} ${unit} · learned policy (${stations} stations) ${peakChange[1]} ${unit}.`;
     if (hasForest) {
       summary.textContent += ` Random forest (${stations} stations) ${peakChange[2]} ${unit}.`;
     }
@@ -131,6 +137,7 @@
   input.addEventListener("input", draw);
   scale.addEventListener("change", draw);
   share.addEventListener("change", draw);
+  range.addEventListener("change", draw);
   new ResizeObserver(draw).observe(demand);
   draw();
 })();

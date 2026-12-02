@@ -9,7 +9,7 @@
 <script src="assets/results.js" defer></script>
 <script src="assets/replay.js" defer></script>
 <script src="assets/home-week.js?v=forest-1" defer></script>
-<script src="assets/week-chart.js?v=forest-1" defer></script>
+<script src="assets/week-chart.js?v=forest-range-1" defer></script>
 </head>
 <body>
 <header><div class="wrap">
@@ -24,7 +24,8 @@
 <div class="controls"><label>MPC stations to include
 <input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
 <small id="station-range"></small></label>
-<label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option><option value="0.00001">0.001%</option></select></label>
+<label>Time range <select id="week-range"><option value="week">Whole week</option><option value="day">First day</option></select></label>
+<label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option></select></label>
 <label>Demand scale <select id="grid-scale"><option value="local">One modeled site</option><option value="province">Québec-wide extrapolation</option></select></label></div>
 <p>The chart compares archived Hydro-Québec demand with each controller's effect on the same seven-day replay. In the local view, read the original demand in MW on the right axis and the selected share in kW on the left. The Québec-wide view assumes <span id="site-equivalent"></span> identical sites dispatch at the same time.</p>
 <p id="week-scenario-notes"></p>
