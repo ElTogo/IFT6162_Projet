@@ -1,6 +1,7 @@
 /.venv
 __pycache__/
-*.py[cod]
+*.pyc
+*.py[od]
 /models/dummy_policy.pt
 /results/dummy_training_log.csv
 /results/environment_info.txt
@@ -10,3 +11,4 @@ __pycache__/
 /results/mpc_metrics.csv
 /results/figures/
 /EV2Gym
+.pyc
