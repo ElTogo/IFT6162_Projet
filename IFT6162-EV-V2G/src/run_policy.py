@@ -13,21 +13,21 @@ from commute import apply_commute, commute_directory
 
 from environment import PROJECT, RESULTS, apply_hydro_demand, make_environment
 from hydro_demand import HydroDemand, QUEBEC
-from home import apply_home, home_directory
+from home import HOME_MIN_SOC, apply_home, home_directory
 from metrics import quebec_peaks, record_step, summarize_episode, write_csv
 from observations import SLOTS, encode_observation
 from policy import load_policy
 
 
 def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False, home=False,
-            controller="policy"):
+            controller="policy", min_soc=HOME_MIN_SOC):
     env.reset(seed=seed)
     if home and (commute or hydro is None):
         raise ValueError("Home sessions require Hydro-Québec demand and exclude workplace sessions.")
     if hydro is None:
         apply_hydro_demand(env)
     if home:
-        apply_home(env, seed)
+        apply_home(env, seed, min_soc=min_soc)
     elif commute:
         apply_commute(env, seed)
     rows = []
@@ -100,6 +100,8 @@ def main():
     scenario.add_argument("--home", action="store_true", help="Use the home checkpoint and consecutive episodes.")
     parser.add_argument("--stations", type=int)
     parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--min-soc", type=int, choices=(50, 60, 70, 80),
+                        help="Override the home runtime reserve. Legacy checkpoints default to 70%%.")
     parser.add_argument("--controller", choices=("neural", "forest", "both"), default="neural")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
@@ -113,6 +115,8 @@ def main():
         parser.error("--home requires --archive, positive days, and a nonnegative seed.")
     if args.controller != "neural" and not args.home:
         parser.error("The forest comparison requires --home.")
+    if args.min_soc is not None and not args.home:
+        parser.error("--min-soc requires --home.")
     if args.commute and not (args.archive or args.live):
         parser.error("--commute requires --archive or --live.")
     if args.stations < 1 or (args.stations != SLOTS and not (args.commute or args.home)):
@@ -136,6 +140,10 @@ def main():
             hydro = HydroDemand.from_archive(args.archive.resolve())
             start = hydro.consecutive_start(args.days, args.seed) if args.home else hydro.replay_starts()[-1]
     config = json.loads((models / "training_config.json").read_text(encoding="utf-8"))
+    checkpoint_reserve = config.get("min_soc", 0.70) if args.home else HOME_MIN_SOC
+    min_soc = checkpoint_reserve if args.min_soc is None else args.min_soc / 100
+    if args.home and min_soc != checkpoint_reserve:
+        results = results.with_name(f"{results.name}_{args.min_soc}soc")
     if any(args.seed in config[split]["seeds"] for split in ("train", "validation")):
         parser.error("Select a seed absent from training and validation.")
     if args.home:
@@ -170,7 +178,7 @@ def main():
     try:
         for name, (policy, metadata) in policies.items():
             rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute,
-                           home=args.home, controller=name)
+                           home=args.home, controller=name, min_soc=min_soc)
             metrics = summarize_episode(rows)
             mode = "live" if args.live else "smoke"
             trajectory = results / "trajectories" / f"{name}_{mode}_seed_{args.seed}.csv"

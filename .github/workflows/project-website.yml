@@ -3,7 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [website/**, .github/workflows/project-website.yml]
+    paths:
+      - 'website/**'
+      - '.github/workflows/project-website.yml'
+      - 'IFT6162-EV-V2G/models/grid_peak_home_20_7d/**'
 permissions:
   contents: read
   pages: write
