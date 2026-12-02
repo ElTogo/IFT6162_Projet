@@ -7,6 +7,7 @@
   const delta = document.querySelector("#week-delta");
   const summary = document.querySelector("#week-result");
   const archived = rows.map(row => row[1]);
+  const localShare = 0.0001;
   const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
   const peakHour = rows[archived.indexOf(peak(archived))][0].slice(0, 13);
   const peakStart = rows.findIndex(row => row[0].startsWith(peakHour));
@@ -70,21 +71,23 @@
       return;
     }
     const count = input.valueAsNumber;
-    const effect = rows.map(row => row[2].slice(0, count).reduce((total, power) => total + power, 0));
-    // archived MW × 0.001 × 1000 equals local kW. Site kW × 1000 ÷ 1000 equals Québec MW.
+    const sitePower = rows.map(row => row[2].slice(0, count).reduce((total, power) => total + power, 0));
     const province = scale.value === "province";
-    const adjusted = archived.map((value, index) => value + effect[index]);
+    const kwPerMw = 1000;
+    const baseline = province ? archived : archived.map(value => value * localShare * kwPerMw);
+    const effect = province ? sitePower.map(power => power / (localShare * kwPerMw)) : sitePower;
+    const adjusted = baseline.map((value, index) => value + effect[index]);
     const zoom = windowSize.value === "peak";
     const visible = values => zoom ? values.slice(peakStart, peakStart + samplesInPeakHour) : values;
     const timeLabels = visible(rows).map(row => zoom || days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
     const unit = province ? "MW" : "kW";
-    plot(demand, [{ values: visible(archived), color: "#617684" },
+    plot(demand, [{ values: visible(baseline), color: "#617684" },
       { values: visible(adjusted), color: "#00746e", dashed: true }],
       province ? "Québec demand (MW)" : "Modeled local demand (kW)", timeLabels);
     plot(delta, [{ values: visible(effect).map(() => 0), color: "#617684", dashed: true },
       { values: visible(effect), color: "#00746e" }],
       `Change in demand (${unit}) · negative means relief`, timeLabels);
-    const peakChange = peak(adjusted) - peak(archived);
+    const peakChange = peak(adjusted) - peak(baseline);
     const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
     summary.textContent = `${zoom ? `Zoomed to the baseline peak hour, ${rows[peakStart][0]}. ` : ""}Peak change across the full replay with ${count} of ${stations} stations per site: ${signed(peakChange)} ${unit}.`;
     demand.setAttribute("aria-label", `Baseline and adjusted demand in ${unit}`);

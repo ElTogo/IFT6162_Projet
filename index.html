@@ -24,9 +24,9 @@
 <div class="controls"><label>Charging stations to include
 <input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
 <small id="station-range"></small></label>
-<label>Demand scale <select id="grid-scale"><option value="local">0.1% of Québec · one site</option><option value="province">Québec · 1,000 identical sites</option></select></label>
+<label>Demand scale <select id="grid-scale"><option value="local">0.01% of Québec · one site</option><option value="province">Québec · 10,000 identical sites</option></select></label>
 <label>Time window <select id="week-window"><option value="peak">Peak hour</option><option value="week">Entire replay</option></select></label></div>
-<p>The local baseline uses 0.1% of archived Hydro-Québec demand as a proxy for one area. The Québec view assumes 1,000 sites follow the same recorded dispatch at the same time. Charging adds demand and discharging lowers it. The station count selects recorded traces from the MPC replay.</p>
+<p>The local baseline uses 0.01% of archived Hydro-Québec demand as a proxy for one area. The Québec view assumes 10,000 sites follow the same recorded dispatch at the same time. Charging adds demand and discharging lowers it. The station count selects recorded traces from the MPC replay.</p>
 <div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
 <p class="week-legend"><span>Baseline demand</span><span>Demand with selected stations</span></p></div>
 <div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
