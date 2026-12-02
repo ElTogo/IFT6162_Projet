@@ -257,6 +257,57 @@ checkpoint is in `models/grid_peak_home_20_7d/`. The policy uses the same
 instantaneous safety filter as the commuter policy, with the home reserve
 from each vehicle's observation and simulator state.
 
+### Random forest comparison
+
+The multi-output random forest learns one action per charger from the same
+MPC labels as the MLP. The trainer checks the dataset hashes against the
+neural checkpoint metadata and selects the forest depth on validation
+action MSE. Both controllers share the observation encoder, safety filter,
+and departure recovery MPC. The neural policy remains the default.
+
+```powershell
+conda run -n IFT6162 python -s src/train_forest.py
+conda run -n IFT6162 python -s src/run_policy.py --home --archive data/hydro_quebec_archive.csv --controller both
+```
+
+Use `--controller forest` for a forest-only run. The comparison saves
+episode metrics and daily peak results in
+`results/grid_peak_home_20_7d/`, with separate trajectories for each
+controller. Positive peak reduction means lower provincial demand.
+The forest checkpoint uses joblib. Load checkpoints only from trusted
+sources and use the scikit-learn version saved in its metadata.
+
+### Daily peak target experiment
+
+```powershell
+conda run -n IFT6162 python -s src/daily_experiment.py --target-kw 1
+conda run -n IFT6162 python -s src/daily_experiment.py --target-kw 1 --hedge-kw 1.25
+```
+
+Use `--oracle-only` to run only the week of February 9, 2019. The hindsight
+optimizer knows the actual archive trace, all plug-in sessions and all
+transformer headroom. It maximizes the number of days at target, then
+minimizes increases and uses throughput as a tie breaker. Its unit-efficiency
+battery model is a feasibility bound for the scheduling formulation.
+
+The causal controller uses the published readings available at each decision
+and past demand profiles. Its rolling 24-hour plan carries separate targets
+across midnight and keeps a record of the observed peak so far. The learned
+models receive the causal observation and give extra training weight to
+hours close to each training day's actual peak. Checkpoints are selected
+separately for the forest and neural policy by closed-loop validation
+target days, with safety first and peak increases as tie breakers.
+
+The experiment saves the checkpoints under `models/daily_peak_home/` and
+separate hindsight, validation, and fresh test reports under
+`results/daily_peak_home/`. It leaves the previous home models available.
+The second command adds a soft preference for 1.25 kW of continuous net
+export to hedge errors in peak timing. It writes to the corresponding
+`daily_peak_home_hedged` directories. The transformer and battery
+constraints take precedence over that preference.
+Add `--evaluate-only` to replay the saved checkpoints with the same
+configuration and archive dates without training them again.
+
 ## Frozen course evaluation
 
 After generating the 20-port commuter dataset and training its checkpoint,

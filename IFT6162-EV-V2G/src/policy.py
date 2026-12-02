@@ -44,26 +44,30 @@ class Policy(nn.Module):
         started = perf_counter()
         raw = self(torch.as_tensor(observation, dtype=self.mean.dtype, device=self.mean.device))
         raw = raw.cpu().numpy()
-        inference_s = perf_counter() - started
-        if not commute:
-            return filter_action(env, raw)
-        recovering = any(ev is not None and ev.current_capacity < ev.desired_capacity
-                         for station in env.charging_stations for ev in station.evs_connected)
-        command = raw
-        if recovering:
-            teacher = MPCTeacher("grid_peak", station_count=len(env.charging_stations),
-                                 hard_departure=True)
-            command = teacher.get_action(observation)
-            if teacher.last_solve["infeasible"] or teacher.last_solve["objective"] is None:
-                raise RuntimeError("Could not plan a feasible commuter departure recovery.")
-        started = perf_counter()
-        action, diagnostics = filter_action(env, command, protect_departure=True)
-        diagnostics["filter_runtime_s"] = perf_counter() - started
-        diagnostics["inference_runtime_s"] = inference_s
-        diagnostics["raw_action"] = json.dumps(raw.tolist())
-        diagnostics["filter_intervened"] = bool(recovering or diagnostics["filter_intervened"])
-        diagnostics["departure_recovery_mpc"] = recovering
-        return action, diagnostics
+        return dispatch_learned_action(env, observation, raw, perf_counter() - started, commute)
+
+
+def dispatch_learned_action(env, observation, raw, inference_s, protect_departure):
+    """Apply identical safety and recovery rules to learned controller requests."""
+    if not protect_departure:
+        return filter_action(env, raw)
+    recovering = any(ev is not None and ev.current_capacity < ev.desired_capacity
+                     for station in env.charging_stations for ev in station.evs_connected)
+    command = raw
+    if recovering:
+        teacher = MPCTeacher("grid_peak", station_count=len(env.charging_stations),
+                             hard_departure=True)
+        command = teacher.get_action(observation)
+        if teacher.last_solve["infeasible"] or teacher.last_solve["objective"] is None:
+            raise RuntimeError("Could not plan a feasible departure recovery.")
+    started = perf_counter()
+    action, diagnostics = filter_action(env, command, protect_departure=True)
+    diagnostics["filter_runtime_s"] = perf_counter() - started
+    diagnostics["inference_runtime_s"] = inference_s
+    diagnostics["raw_action"] = json.dumps(raw.tolist())
+    diagnostics["filter_intervened"] = bool(recovering or diagnostics["filter_intervened"])
+    diagnostics["departure_recovery_mpc"] = recovering
+    return action, diagnostics
 
 
 def load_policy(path):

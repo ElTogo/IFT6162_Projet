@@ -19,7 +19,8 @@ from observations import SLOTS, encode_observation
 from policy import load_policy
 
 
-def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False, home=False):
+def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False, home=False,
+            controller="policy"):
     env.reset(seed=seed)
     if home and (commute or hydro is None):
         raise ValueError("Home sessions require Hydro-Québec demand and exclude workplace sessions.")
@@ -43,7 +44,7 @@ def rollout(env, policy, seed, target_kw, *, hydro=None, commute=False, home=Fal
         row = record_step(env, action, runtime, target_kw=target_kw if hydro is None else None,
                           hydro=hydro)
         rows.append(dict(
-            controller="policy", seed=seed, scenario="hydro_quebec_home" if home else "hydro_quebec",
+            controller=controller, seed=seed, scenario="hydro_quebec_home" if home else "hydro_quebec",
             **row, observation=json.dumps(observation.tolist()), **diagnostics,
         ))
         if row["terminated"] or row["truncated"]:
@@ -99,6 +100,7 @@ def main():
     scenario.add_argument("--home", action="store_true", help="Use the home checkpoint and consecutive episodes.")
     parser.add_argument("--stations", type=int)
     parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--controller", choices=("neural", "forest", "both"), default="neural")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="Evaluate the grid peak policy on the final held-out date.")
     source.add_argument("--live", action="store_true", help="Simulate the grid peak policy from a live snapshot.")
@@ -109,6 +111,8 @@ def main():
         args.stations = 20 if args.home else SLOTS
     if args.home and (args.archive is None or args.days < 1 or args.seed < 0):
         parser.error("--home requires --archive, positive days, and a nonnegative seed.")
+    if args.controller != "neural" and not args.home:
+        parser.error("The forest comparison requires --home.")
     if args.commute and not (args.archive or args.live):
         parser.error("--commute requires --archive or --live.")
     if args.stations < 1 or (args.stations != SLOTS and not (args.commute or args.home)):
@@ -141,33 +145,66 @@ def main():
             parser.error("The replay and its forecast history overlap the train or validation weeks.")
 
     torch.set_num_threads(1)
-    policy = load_policy(models / "policy_best.pt")
-    with np.load(models / "normalizer.npz") as normalizer:
-        for name in ("mean", "scale"):
-            values = normalizer[name]
-            if not np.isfinite(values).all() or not np.array_equal(values, getattr(policy, name).numpy()):
-                raise ValueError(f"Saved normalizer {name} does not match the checkpoint.")
-    if not (policy.scale > 0).all():
-        raise ValueError("The checkpoint normalizer must have positive scales.")
+    policies = {}
+    if args.controller in ("neural", "both"):
+        policy = load_policy(models / "policy_best.pt")
+        with np.load(models / "normalizer.npz") as normalizer:
+            for name in ("mean", "scale"):
+                values = normalizer[name]
+                if not np.isfinite(values).all() or not np.array_equal(values, getattr(policy, name).numpy()):
+                    raise ValueError(f"Saved normalizer {name} does not match the checkpoint.")
+        if not (policy.scale > 0).all():
+            raise ValueError("The checkpoint normalizer must have positive scales.")
+        policies["policy"] = (policy, config)
+    if args.controller in ("forest", "both"):
+        from forest_policy import load_forest
+
+        forest_config = json.loads((models / "forest_training_config.json").read_text(encoding="utf-8"))
+        if any(forest_config[split]["sha256"] != config[split]["sha256"] for split in ("train", "validation")):
+            raise ValueError("Forest and neural policy were trained on different demonstration splits.")
+        policies["random_forest"] = (load_forest(models / "forest_best.joblib"), forest_config)
 
     env = make_environment(args.seed, start=start, stations=args.stations,
                            days=args.days if args.home else None)
+    comparison, daily_comparison = [], []
     try:
-        rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute,
-                       home=args.home)
+        for name, (policy, metadata) in policies.items():
+            rows = rollout(env, policy, args.seed, args.target_kw, hydro=hydro, commute=args.commute,
+                           home=args.home, controller=name)
+            metrics = summarize_episode(rows)
+            mode = "live" if args.live else "smoke"
+            trajectory = results / "trajectories" / f"{name}_{mode}_seed_{args.seed}.csv"
+            trajectory.parent.mkdir(parents=True, exist_ok=True)
+            write_csv(trajectory, rows)
+            peaks = quebec_peaks(rows, hydro) if args.archive else []
+            if args.home and len(peaks) != args.days:
+                raise RuntimeError("The home replay did not record all daily peaks.")
+            if peaks:
+                write_csv(results / f"{name}_quebec_peaks.csv", peaks)
+                daily_comparison.extend(dict(controller=name, seed=args.seed, **peak) for peak in peaks)
+            if args.home:
+                connected_soc = [soc for row in rows for soc in json.loads(row["ev_soc"]) if soc is not None]
+                export_violation_kwh = sum(
+                    max(0, low - power) * row["sample_period_minutes"] / 60
+                    for row in rows for low, power in zip(json.loads(row["transformer_export_limit_kw"]),
+                                                          json.loads(row["transformer_power_kw"]), strict=True)
+                )
+                comparison.append(dict(
+                    **metrics, start_date=start.date().isoformat(), validation_mse=metadata["best_validation_mse"],
+                    mean_peak_reduction_kw=float(np.mean([peak["peak_reduction_kw"] for peak in peaks])),
+                    min_connected_soc=min(connected_soc), export_violation_kwh=export_violation_kwh,
+                    recovery_intervals=sum(row["departure_recovery_mpc"] for row in rows),
+                    mean_inference_ms=1000 * float(np.mean([row["inference_runtime_s"] for row in rows])),
+                ))
+            elif hydro is None:
+                write_summary(metrics, rows, trajectory)
+            print(f"{name}: completed {metrics['steps']} steps on held-out seed {args.seed}.")
+            print(f"Trajectory: {trajectory}")
     finally:
         env.close()
-    metrics = summarize_episode(rows)
-    mode = "live" if args.live else "smoke"
-    trajectory = results / "trajectories" / f"policy_{mode}_seed_{args.seed}.csv"
-    trajectory.parent.mkdir(parents=True, exist_ok=True)
-    write_csv(trajectory, rows)
-    if args.archive and (peaks := quebec_peaks(rows, hydro)):
-        write_csv(results / "policy_quebec_peaks.csv", peaks)
-    if hydro is None:
-        write_summary(metrics, rows, trajectory)
-    print(f"Completed {metrics['steps']} steps on held-out seed {args.seed}.")
-    print(f"Trajectory: {trajectory}")
+    if args.controller == "both":
+        write_csv(results / f"controller_comparison_seed_{args.seed}.csv", comparison)
+        write_csv(results / f"daily_peak_comparison_seed_{args.seed}.csv", daily_comparison)
 
 
 if __name__ == "__main__":
