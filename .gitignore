@@ -1,0 +1,12 @@
+/.venv
+__pycache__/
+*.py[cod]
+/models/dummy_policy.pt
+/results/dummy_training_log.csv
+/results/environment_info.txt
+/results/smoke_test_trajectory.csv
+/results/mpc_runtime.csv
+/results/mpc_smoke_test.csv
+/results/mpc_metrics.csv
+/results/figures/
+/EV2Gym
