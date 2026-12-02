@@ -1,0 +1,26 @@
+{
+  "config": "commute20_tr100",
+  "stations": 20,
+  "transformer_kw": 100,
+  "transformer_count": 1,
+  "checkpoint_sha256": "e22eeb5db238b1f66860ba521afad41e8957d8b60f5f92e5d1d6a893c846aa7d",
+  "base_config_sha256": "10068fb012e73f6669d38751c8c9b59e7981f1a7f0583ab67c1131555128f15c",
+  "seeds": [
+    {
+      "seed": 120,
+      "date": "2024-10-10"
+    },
+    {
+      "seed": 121,
+      "date": "2023-11-13"
+    },
+    {
+      "seed": 122,
+      "date": "2019-12-02"
+    },
+    {
+      "seed": 123,
+      "date": "2025-12-29"
+    }
+  ]
+}

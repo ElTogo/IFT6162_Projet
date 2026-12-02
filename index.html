@@ -9,7 +9,7 @@
 <script src="assets/results.js" defer></script>
 <script src="assets/replay.js" defer></script>
 <script src="assets/home-week.js?v=forest-1" defer></script>
-<script src="assets/week-chart.js?v=forest-range-1" defer></script>
+<script src="assets/week-chart.js?v=peak-table-1" defer></script>
 </head>
 <body>
 <header><div class="wrap">
@@ -36,8 +36,12 @@
 </section>
 <section><h2>Home policy on the held-out week</h2>
 <p id="home-policy-checks"></p>
-<p>Positive values mean the controller lowered the day's peak relative to archived Hydro-Québec demand. These results use all 20 stations at one simulated site.</p>
-<div class="table-scroll"><table><thead><tr><th>Date</th><th>Online MPC (kW)</th><th>Neural policy (kW)</th><th data-forest hidden>Random forest (kW)</th></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
+<div class="controls"><label>Results view <select id="home-results-view">
+<option value="comparison">Daily peaks and difference</option>
+<option value="reduction">Peak reduction only</option>
+</select></label></div>
+<p id="home-results-units">Peak values are in MW. The difference is the original peak minus the adjusted peak, in kW. Positive values mean relief. Both views use all 20 stations.</p>
+<div class="table-scroll"><table aria-describedby="home-results-units"><thead><tr id="home-peaks-head"></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
 </section>
 <section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>
 <p>Switch the historical demand trace and view how all three controllers responded. The fleet has twenty one-port chargers on a single 100 kW transformer.</p>

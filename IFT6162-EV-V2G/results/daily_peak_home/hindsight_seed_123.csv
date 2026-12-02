@@ -1,0 +1,8 @@
+quebec_date,peak_hour,baseline_peak_mw,peak_reduction_kw,minimum_connected_at_peak,minimum_export_at_peak_kw,individual_day_maximum_reduction_kw,binding_at_adjusted_peak
+2019-02-09,07:00,31095.24,1.0,20,1.0,137.9170697554946,see_other_binding_intervals
+2019-02-10,18:00,31043.02,1.0,20,1.0,154.85352252796292,battery_reserve
+2019-02-11,07:00,33782.32,1.0,19,1.0,134.53613387793303,battery_reserve
+2019-02-12,07:00,35116.14,1.0,18,1.0,147.9289769604802,battery_reserve
+2019-02-13,07:00,30618.45,1.0,19,1.0,140.4790015257895,see_other_binding_intervals
+2019-02-14,07:00,30573.8,1.0,20,1.0,131.1798500865698,battery_reserve
+2019-02-15,07:00,30235.57,1.0,18,1.0,126.22296878322959,battery_reserve

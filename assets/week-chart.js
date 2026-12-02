@@ -23,14 +23,58 @@
   const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
   document.querySelector("#home-policy-checks").textContent =
     `Across ${rows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
-  for (const date of Object.keys(peaks.mpc)) {
-    const row = document.querySelector("#home-daily-peaks").insertRow();
-    const values = [date, signed(peaks.mpc[date]), signed(peaks.policy[date])];
-    if (hasForest) values.push(signed(peaks.forest[date]));
-    values.forEach(value => {
-      row.insertCell().textContent = value;
-    });
+  const tableView = document.querySelector("#home-results-view");
+  const dailyBaseline = new Map();
+  for (const [timestamp, reading] of rows) {
+    const date = timestamp.slice(0, 10);
+    dailyBaseline.set(date, Math.max(dailyBaseline.get(date) ?? -Infinity, reading));
   }
+  const controllers = [["mpc", "Online MPC"], ["policy", "Neural policy"]];
+  if (hasForest) controllers.push(["forest", "Random forest"]);
+  const showMw = value => value.toLocaleString("en-CA", {
+    minimumFractionDigits: 5, maximumFractionDigits: 5
+  });
+
+  function renderResults() {
+    const compare = tableView.value === "comparison";
+    const head = document.querySelector("#home-peaks-head");
+    const body = document.querySelector("#home-daily-peaks");
+    head.replaceChildren();
+    body.replaceChildren();
+    const columns = ["Date", ...(compare ? ["Original peak (MW)"] : []),
+      ...controllers.map(([, label]) => compare ? label : `${label} (kW)`)];
+    for (const label of columns) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      head.append(th);
+    }
+    for (const date of Object.keys(peaks.mpc)) {
+      const row = body.insertRow();
+      const baseline = dailyBaseline.get(date);
+      row.insertCell().textContent = date;
+      if (compare) row.insertCell().textContent = showMw(baseline);
+      for (const [key] of controllers) {
+        const reduction = peaks[key][date];
+        const cell = row.insertCell();
+        if (compare) {
+          cell.textContent = `${showMw(baseline - reduction / 1000)} MW`;
+          const difference = document.createElement("span");
+          difference.className = "peak-difference";
+          difference.textContent = `${signed(reduction)} kW`;
+          cell.append(difference);
+        } else {
+          cell.textContent = signed(reduction);
+        }
+      }
+    }
+    document.querySelector("#home-results-units").textContent = compare
+      ? "Each controller shows its adjusted peak in MW and the original peak minus that value in kW. Positive differences mean relief. Both views use all 20 stations."
+      : "Positive values in kW mean the controller lowered the day's peak. Both views use all 20 stations.";
+  }
+
+  tableView.addEventListener("change", renderResults);
+  renderResults();
 
   function plot(canvas, series, unit, timeLabels, archivedMwPerUnit = null) {
     const w = canvas.clientWidth;
