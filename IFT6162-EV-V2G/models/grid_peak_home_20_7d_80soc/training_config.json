@@ -1,0 +1,60 @@
+{
+  "seed": 42,
+  "max_epochs": 100,
+  "patience": 12,
+  "optimizer": "Adam",
+  "loss": "MSE",
+  "learning_rate": 0.001,
+  "batch_size": 256,
+  "hidden_layers": [
+    256,
+    256
+  ],
+  "hidden_activation": "ReLU",
+  "output_activation": "Tanh",
+  "observation_size": 399,
+  "action_size": 20,
+  "horizon_steps": 96,
+  "device": "cpu",
+  "torch_version": "2.9.1+cpu",
+  "manifest": {
+    "path": "data\\manifest.md",
+    "sha256": "6d69be95ce01dce583a37c7d4161f3feb41bff20154220aced892948963d8f96"
+  },
+  "feature_schema_sha256": "b6953bb5781ea0c06352e0a95f87dd69de5fccbfd831e7e21b504f257b003103",
+  "train": {
+    "path": "data\\grid_peak_home_20_7d_80soc\\train\\mpc.npz",
+    "sha256": "c27bcb3c847914eda1379f557ea8bba7ecbf12d1d5163062c1d4424c85b84d7a",
+    "rows": 1344,
+    "episode_ids": [
+      "hydro_quebec_110",
+      "hydro_quebec_111"
+    ],
+    "scenarios": [
+      "hydro_quebec_grid_peak_home_2022-05-11",
+      "hydro_quebec_grid_peak_home_2023-03-26"
+    ],
+    "seeds": [
+      110,
+      111
+    ]
+  },
+  "validation": {
+    "path": "data\\grid_peak_home_20_7d_80soc\\val\\mpc.npz",
+    "sha256": "0a0b54e8603ceb333ce4c7f656553ae4aeae99c19aa2dd631a6e623f2c20a92a",
+    "rows": 672,
+    "episode_ids": [
+      "hydro_quebec_118"
+    ],
+    "scenarios": [
+      "hydro_quebec_grid_peak_home_2021-09-28"
+    ],
+    "seeds": [
+      118
+    ]
+  },
+  "min_soc": 0.8,
+  "epochs_run": 48,
+  "best_epoch": 36,
+  "best_validation_mse": 0.012430233880877495
+}

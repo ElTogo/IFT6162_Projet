@@ -1,0 +1,9 @@
+Validation MSE: 0.013253
+Reloaded policy_best.pt: shape=(20,), range=[-0.067, 0.116]
+Validation MSE: 0.009809. Saved C:\Users\aaaa\OneDrive\Ecole\2026-3\IFT6162\IFT6162_Projet\.training-peak-20261202\IFT6162-EV-V2G\models\grid_peak_home_20_7d_50soc\forest_best.joblib.
+C:\Users\aaaa\.conda\envs\ift6162\Lib\site-packages\ev2gym\utilities\loaders.py:9: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+policy: completed 672 steps on held-out seed 123.
+Trajectory: C:\Users\aaaa\OneDrive\Ecole\2026-3\IFT6162\IFT6162_Projet\.training-peak-20261202\IFT6162-EV-V2G\results\grid_peak_home_20_7d_50soc\trajectories\policy_smoke_seed_123.csv
+random_forest: completed 672 steps on held-out seed 123.
+Trajectory: C:\Users\aaaa\OneDrive\Ecole\2026-3\IFT6162\IFT6162_Projet\.training-peak-20261202\IFT6162-EV-V2G\results\grid_peak_home_20_7d_50soc\trajectories\random_forest_smoke_seed_123.csv

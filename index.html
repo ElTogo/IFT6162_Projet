@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can parked EVs shave Québec’s electricity peak?</title>
+<meta name="description" content="A closed-loop comparison of fast charging, MPC, and a learned EV charging policy on Hydro-Québec demand.">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/results.js" defer></script>
+<script src="assets/replay.js" defer></script>
+<script src="assets/home-week.js?v=forest-1" defer></script>
+<script src="assets/week-chart.js?v=forest-range-1" defer></script>
+</head>
+<body>
+<header><div class="wrap">
+<nav><span>IFT6162 · Final project</span><a href="https://github.com/ElTogo/IFT6162_Projet">Repository</a></nav>
+<h1>Can parked EVs shave Québec’s electricity peak?</h1>
+<p id="headline" class="lead">Comparing three charging controllers on the same four held-out demand traces.</p>
+</div></header>
+<main class="wrap">
+<section aria-labelledby="week-heading">
+<h2 id="week-heading">Home charging over a full week</h2>
+<p id="week-period"></p>
+<div class="controls"><label>MPC stations to include
+<input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
+<small id="station-range"></small></label>
+<label>Time range <select id="week-range"><option value="week">Whole week</option><option value="day">First day</option></select></label>
+<label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option></select></label>
+<label>Demand scale <select id="grid-scale"><option value="local">One modeled site</option><option value="province">Québec-wide extrapolation</option></select></label></div>
+<p>The chart compares archived Hydro-Québec demand with each controller's effect on the same seven-day replay. In the local view, read the original demand in MW on the right axis and the selected share in kW on the left. The Québec-wide view assumes <span id="site-equivalent"></span> identical sites dispatch at the same time.</p>
+<p id="week-scenario-notes"></p>
+<div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
+<p class="week-legend"><span>Original Hydro-Québec demand</span><span>Online MPC</span><span>Neural policy</span><span data-forest hidden>Random forest</span></p></div>
+<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
+<p id="week-result" aria-live="polite"></p>
+</section>
+<section><h2>Home policy on the held-out week</h2>
+<p id="home-policy-checks"></p>
+<p>Positive values mean the controller lowered the day's peak relative to archived Hydro-Québec demand. These results use all 20 stations at one simulated site.</p>
+<div class="table-scroll"><table><thead><tr><th>Date</th><th>Online MPC (kW)</th><th>Neural policy (kW)</th><th data-forest hidden>Random forest (kW)</th></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
+</section>
+<section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>
+<p>Switch the historical demand trace and view how all three controllers responded. The fleet has twenty one-port chargers on a single 100 kW transformer.</p>
+<div class="controls">
+<label>Workday <select id="day"></select></label>
+<label>Measurement <select id="signal"><option value="site">Transformer load (kW)</option><option value="fleet">Net EV power (kW)</option><option value="province">Provincial demand (MW)</option></select></label>
+</div>
+<div class="plot"><canvas id="chart" role="img" aria-label="Closed-loop controller trajectories"></canvas><p id="legend"></p></div>
+<p id="day-result" aria-live="polite"></p>
+</section>
+<section><h2>What the controllers decide</h2>
+<p>At each 15-minute step, a signed charger command changes battery energy and site load. Current state includes connected vehicles, battery energy, departure targets and transformer headroom. Arrivals, solar output, base load and provincial demand vary over time. Scheduling matters because energy discharged now reduces what remains available at departure.</p>
+<div class="methods">
+<article><h3>Charge as fast as possible</h3><p>Requests maximum charging at occupied ports. The same instantaneous transformer filter caps the command.</p></article>
+<article><h3>Online MPC</h3><p>Minimizes forecast peak demand plus fleet power over the remaining day. It replans every 15 minutes and enforces battery limits and a 70% departure floor.</p></article>
+<article><h3>Learned policy</h3><p>A neural network imitates MPC commands. A safety filter limits dispatch, and MPC handles recovery when a connected EV is below its departure floor.</p></article>
+</div>
+</section>
+<section><h2>Held-out results</h2>
+<p>Episode means across four matched dates and seeds. A positive peak reduction means lower modeled provincial demand. Decision latency includes the full action pipeline and excludes simulator stepping.</p>
+<div class="table-scroll"><table><thead><tr><th>Controller</th><th>Peak reduction<br>kW</th><th>Energy cost<br>EUR</th><th>Departure targets<br>met</th><th>Decision time<br>ms</th></tr></thead><tbody id="metrics"></tbody></table></div>
+</section>
+<section><h2>Verification and limitations</h2>
+<p>Test seeds were excluded from training and validation. Each controller replayed the same seeded sessions and physical conditions. We checked action and SoC bounds, departure targets, transformer violations and energy accounting. Historical provincial demand is hourly and held constant across its four quarter-hour intervals.</p>
+<p>EV2Gym applies an aggregate transformer constraint. The experiment does not model feeder voltages or infer actual province-wide savings. Energy cost uses EV2Gym’s bundled tariffs and 2022 fallback, in EUR. It excludes driver remuneration and station revenue. Battery degradation is diagnostic. The separate perfect-demand benchmark is hindsight.</p>
+<p><a href="https://arxiv.org/abs/2404.01849">EV2Gym paper</a> · <a href="https://www.hydroquebec.com/documents-donnees/donnees-ouvertes/historique-demande-electricite-quebec/">Hydro-Québec archive</a></p>
+</section>
+</main>
+</body></html>
