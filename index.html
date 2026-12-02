@@ -19,15 +19,17 @@
 </div></header>
 <main class="wrap">
 <section aria-labelledby="week-heading">
-<h2 id="week-heading">Québec demand over a consecutive week</h2>
+<h2 id="week-heading">What can one charging site change?</h2>
 <p id="week-period"></p>
 <div class="controls"><label>Charging stations to include
 <input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
-<small id="station-range"></small></label></div>
-<p>The adjusted trace adds the recorded MPC power of the first selected stations to archived Hydro-Québec demand. Changing the count reuses those commands from the same replay.</p>
-<div class="plot"><canvas id="week-demand" role="img" aria-label="Archived and adjusted Québec demand in megawatts"></canvas>
-<p class="week-legend"><span>Archived demand</span><span>Demand with selected stations</span></p></div>
-<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in Québec demand from the selected stations, in kilowatts"></canvas></div>
+<small id="station-range"></small></label>
+<label>Demand scale <select id="grid-scale"><option value="local">0.1% of Québec · one site</option><option value="province">Québec · 1,000 identical sites</option></select></label>
+<label>Time window <select id="week-window"><option value="peak">Peak hour</option><option value="week">Entire replay</option></select></label></div>
+<p>The local baseline uses 0.1% of archived Hydro-Québec demand as a proxy for one area. The Québec view assumes 1,000 sites follow the same recorded dispatch at the same time. Charging adds demand and discharging lowers it. The station count selects recorded traces from the MPC replay.</p>
+<div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
+<p class="week-legend"><span>Baseline demand</span><span>Demand with selected stations</span></p></div>
+<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
 <p id="week-result" aria-live="polite"></p>
 </section>
 <section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>

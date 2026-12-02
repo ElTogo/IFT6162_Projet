@@ -1,17 +1,23 @@
 (() => {
   const { rows, stations, days } = window.commuteWeek;
   const input = document.querySelector("#station-count");
+  const scale = document.querySelector("#grid-scale");
+  const windowSize = document.querySelector("#week-window");
   const demand = document.querySelector("#week-demand");
   const delta = document.querySelector("#week-delta");
   const summary = document.querySelector("#week-result");
   const archived = rows.map(row => row[1]);
+  const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
+  const peakHour = rows[archived.indexOf(peak(archived))][0].slice(0, 13);
+  const peakStart = rows.findIndex(row => row[0].startsWith(peakHour));
+  const samplesInPeakHour = rows.filter(row => row[0].startsWith(peakHour)).length;
   input.max = stations;
   input.value = stations;
   document.querySelector("#station-range").textContent = `Enter a whole number from 0 to ${stations}.`;
   document.querySelector("#week-period").textContent =
     `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
 
-  function plot(canvas, series, unit) {
+  function plot(canvas, series, unit, timeLabels) {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const ratio = window.devicePixelRatio || 1;
@@ -24,10 +30,10 @@
       low = Math.min(low, value);
       high = Math.max(high, value);
     }
-    const margin = Math.max(1, (high - low) * .05);
+    const margin = Math.max(1, (high - low) * .08);
     low -= margin;
     high += margin;
-    const x = i => 60 + i * (w - 76) / Math.max(1, rows.length - 1);
+    const x = i => 60 + i * (w - 76) / Math.max(1, timeLabels.length - 1);
     const y = value => 26 + (high - value) * (h - 57) / (high - low);
     ctx.font = "12px system-ui";
     ctx.fillStyle = "#48616a";
@@ -42,11 +48,11 @@
       ctx.textAlign = "right";
       ctx.fillText(value.toFixed(0), 54, y(value) + 4);
     }
-    const ticks = Math.min(days + 1, w < 530 ? 4 : 8);
+    const ticks = Math.min(timeLabels.length, w < 530 ? 4 : 8);
     ctx.textAlign = "center";
     for (let tick = 0; tick < ticks; tick++) {
-      const index = Math.round(tick * (rows.length - 1) / (ticks - 1));
-      ctx.fillText(days === 1 ? rows[index][0].slice(11) : rows[index][0].slice(5, 10), x(index), h - 9);
+      const index = Math.round(tick * (timeLabels.length - 1) / Math.max(1, ticks - 1));
+      ctx.fillText(timeLabels[index], x(index), h - 9);
     }
     for (const { values, color, dashed } of series) {
       ctx.strokeStyle = color;
@@ -65,17 +71,29 @@
     }
     const count = input.valueAsNumber;
     const effect = rows.map(row => row[2].slice(0, count).reduce((total, power) => total + power, 0));
-    const adjusted = archived.map((value, index) => value + effect[index] / 1000);
-    plot(demand, [{ values: archived, color: "#617684" },
-      { values: adjusted, color: "#00746e", dashed: true }], "Québec demand (MW)");
-    plot(delta, [{ values: effect.map(() => 0), color: "#617684", dashed: true },
-      { values: effect, color: "#00746e" }], "Fleet effect (kW) · negative means relief");
-    const peakChange = (adjusted.reduce((peak, value) => Math.max(peak, value), -Infinity) -
-      archived.reduce((peak, value) => Math.max(peak, value), -Infinity)) * 1000;
-    summary.textContent = `Peak change across the replay with ${count} of ${stations} stations: ${peakChange > 0.005 ? "+" : ""}${peakChange.toFixed(2)} kW.`;
+    // archived MW × 0.001 × 1000 equals local kW. Site kW × 1000 ÷ 1000 equals Québec MW.
+    const province = scale.value === "province";
+    const adjusted = archived.map((value, index) => value + effect[index]);
+    const zoom = windowSize.value === "peak";
+    const visible = values => zoom ? values.slice(peakStart, peakStart + samplesInPeakHour) : values;
+    const timeLabels = visible(rows).map(row => zoom || days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
+    const unit = province ? "MW" : "kW";
+    plot(demand, [{ values: visible(archived), color: "#617684" },
+      { values: visible(adjusted), color: "#00746e", dashed: true }],
+      province ? "Québec demand (MW)" : "Modeled local demand (kW)", timeLabels);
+    plot(delta, [{ values: visible(effect).map(() => 0), color: "#617684", dashed: true },
+      { values: visible(effect), color: "#00746e" }],
+      `Change in demand (${unit}) · negative means relief`, timeLabels);
+    const peakChange = peak(adjusted) - peak(archived);
+    const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
+    summary.textContent = `${zoom ? `Zoomed to the baseline peak hour, ${rows[peakStart][0]}. ` : ""}Peak change across the full replay with ${count} of ${stations} stations per site: ${signed(peakChange)} ${unit}.`;
+    demand.setAttribute("aria-label", `Baseline and adjusted demand in ${unit}`);
+    delta.setAttribute("aria-label", `Demand change in ${unit}`);
   }
 
   input.addEventListener("input", draw);
+  scale.addEventListener("change", draw);
+  windowSize.addEventListener("change", draw);
   new ResizeObserver(draw).observe(demand);
   draw();
 })();
