@@ -22,5 +22,6 @@ select{font:inherit;border:1px solid #8ca4aa;border-radius:.25rem;background:whi
 .week-legend{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:.35rem .5rem;font-size:.9rem}
 .week-legend span::before{content:"";display:inline-block;width:1.1rem;border-top:2px solid #617684;margin-right:.35rem;vertical-align:middle}
 .week-legend span+span::before{border-top:2px dashed #00746e}
+.week-legend span:nth-child(3)::before{border-top:2px dotted #6045ad}
 .fleet-effect{margin-top:.7rem}
 #week-delta{height:clamp(155px,24vw,220px)}

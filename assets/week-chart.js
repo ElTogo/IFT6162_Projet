@@ -1,22 +1,26 @@
 (() => {
-  const datasets = { home: window.homeWeek, workplace: window.commuteWeek };
+  const { rows, stations, days, peaks, policy: checks } = window.homeWeek;
   const input = document.querySelector("#station-count");
-  const scenario = document.querySelector("#week-scenario");
-  const controller = document.querySelector("#week-controller");
   const scale = document.querySelector("#grid-scale");
   const share = document.querySelector("#grid-share");
   const siteEquivalent = document.querySelector("#site-equivalent");
-  const windowSize = document.querySelector("#week-window");
   const demand = document.querySelector("#week-demand");
   const delta = document.querySelector("#week-delta");
   const summary = document.querySelector("#week-result");
   const peak = values => values.reduce((high, value) => Math.max(high, value), -Infinity);
   const signed = value => `${value > 0.005 ? "+" : ""}${(Math.abs(value) < 0.005 ? 0 : value).toFixed(2)}`;
-  input.value = datasets.home.stations;
-  const { peaks, policy: checks, rows: homeRows } = datasets.home;
+  input.value = stations;
+  input.max = stations;
+  const archived = rows.map(row => row[1]);
+  const timeLabels = rows.map(row => days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
+  document.querySelector("#station-range").textContent = `0–${stations}. The policy trace always uses all ${stations}.`;
+  document.querySelector("#week-period").textContent =
+    `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
+  document.querySelector("#week-scenario-notes").textContent =
+    "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. Returning cars start at full charge minus a sampled trip, with a continuous emergency reserve above 70%.";
   const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
   document.querySelector("#home-policy-checks").textContent =
-    `Across ${homeRows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
+    `Across ${rows.length} intervals, the policy's lowest connected SoC was ${(100 * checks.minSoc).toFixed(3)}%, with ${checks.shortfall.toFixed(2)} kWh departure shortfall and ${checks.overload.toFixed(2)} kWh import overload. Average peak reduction was ${signed(mean(Object.values(peaks.policy)))} kW for the policy and ${signed(mean(Object.values(peaks.mpc)))} kW for MPC.`;
   for (const date of Object.keys(peaks.mpc)) {
     const row = document.querySelector("#home-daily-peaks").insertRow();
     [date, signed(peaks.mpc[date]), signed(peaks.policy[date])].forEach(value => {
@@ -70,10 +74,10 @@
       const index = Math.round(tick * (timeLabels.length - 1) / Math.max(1, ticks - 1));
       ctx.fillText(timeLabels[index], x(index), h - 9);
     }
-    for (const { values, color, dashed } of series) {
+    for (const { values, color, dash = [] } of series) {
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.7;
-      ctx.setLineDash(dashed ? [5, 3] : []);
+      ctx.setLineDash(dash);
       ctx.beginPath();
       values.forEach((value, index) => index ? ctx.lineTo(x(index), y(value)) : ctx.moveTo(x(0), y(value)));
       ctx.stroke();
@@ -81,62 +85,41 @@
   }
 
   function draw() {
-    const home = scenario.value === "home";
-    const { rows, stations, days } = datasets[scenario.value];
-    controller.options[1].disabled = !home;
-    if (!home) controller.value = "mpc";
-    const policy = controller.value === "policy";
-    input.disabled = policy;
-    input.max = stations;
-    document.querySelector("#station-range").textContent = policy ?
-      `Policy trace covers all ${stations} stations.` : `Enter a whole number from 0 to ${stations}.`;
-    document.querySelector("#week-period").textContent =
-      `${rows[0][0].slice(0, 10)} to ${rows.at(-1)[0].slice(0, 10)} · ${days} days · Québec local time`;
-    document.querySelector("#week-scenario-notes").textContent = home ?
-      "Home EVs start plugged in and fully charged. On weekdays, each has a 70% chance of leaving around 09:00 and returning around 17:00. Returning cars start at full charge minus a sampled trip, with a continuous emergency reserve above 70%." :
-      "Workplace EVs arrive around 08:00 and leave around 17:00 on weekdays. The MPC replay includes recorded power at each station.";
-    if (!policy && (!input.value || !input.validity.valid)) {
+    if (!input.value || !input.validity.valid) {
       summary.textContent = `Enter a whole station count between 0 and ${stations}.`;
       return;
     }
-    const count = policy ? stations : input.valueAsNumber;
-    const sitePower = rows.map(row => policy ? row[3] :
-      row[2].slice(0, count).reduce((total, power) => total + power, 0));
-    const archived = rows.map(row => row[1]);
-    const peakHour = rows[archived.indexOf(peak(archived))][0].slice(0, 13);
-    const peakStart = rows.findIndex(row => row[0].startsWith(peakHour));
-    const samplesInPeakHour = rows.filter(row => row[0].startsWith(peakHour)).length;
+    const count = input.valueAsNumber;
     const province = scale.value === "province";
     const kwPerMw = 1000;
     const localShare = Number(share.value);
     siteEquivalent.textContent = Math.round(1 / localShare).toLocaleString("en-CA");
     const baseline = province ? archived : archived.map(value => value * localShare * kwPerMw);
-    const effect = province ? sitePower.map(power => power / (localShare * kwPerMw)) : sitePower;
-    const adjusted = baseline.map((value, index) => value + effect[index]);
-    const zoom = windowSize.value === "peak";
-    const visible = values => zoom ? values.slice(peakStart, peakStart + samplesInPeakHour) : values;
-    const timeLabels = visible(rows).map(row => zoom || days === 1 ? row[0].slice(11) : row[0].slice(5, 10));
+    const multiplier = province ? 1 / (localShare * kwPerMw) : 1;
+    const effects = [
+      { values: rows.map(row => multiplier * row[2].slice(0, count).reduce((sum, power) => sum + power, 0)),
+        color: "#00746e", dash: [6, 3] },
+      { values: rows.map(row => multiplier * row[3]), color: "#6045ad", dash: [2, 3] }
+    ];
+    const adjusted = effects.map(trace => ({
+      ...trace, values: baseline.map((value, i) => value + trace.values[i])
+    }));
     const unit = province ? "MW" : "kW";
-    plot(demand, [{ values: visible(baseline), color: "#617684" },
-      { values: visible(adjusted), color: "#00746e", dashed: true }],
+    plot(demand, [{ values: baseline, color: "#617684" }, ...adjusted],
       province ? "Québec demand (MW)" : "Modeled local demand (kW)", timeLabels,
       province ? null : 1 / (localShare * kwPerMw));
-    plot(delta, [{ values: visible(effect).map(() => 0), color: "#617684", dashed: true },
-      { values: visible(effect), color: "#00746e" }],
+    plot(delta, [{ values: rows.map(() => 0), color: "#617684" }, ...effects],
       `Change in demand (${unit}) · negative means relief`, timeLabels);
-    const peakChange = peak(adjusted) - peak(baseline);
-    summary.textContent = `${zoom ? `Zoomed to the baseline peak hour, ${rows[peakStart][0]}. ` : ""}Peak change across the full replay with ${count} of ${stations} stations per site: ${signed(peakChange)} ${unit}.`;
+    const peakChange = adjusted.map(trace => signed(peak(trace.values) - peak(baseline)));
+    summary.textContent = `Weekly peak change · MPC (${count} stations) ${peakChange[0]} ${unit} · learned policy (${stations} stations) ${peakChange[1]} ${unit}.`;
     demand.setAttribute("aria-label", province ? "Archived and adjusted Québec demand in MW" :
       "Archived Hydro-Québec demand in MW on the right and local demand in kW on the left");
     delta.setAttribute("aria-label", `Demand change in ${unit}`);
   }
 
   input.addEventListener("input", draw);
-  scenario.addEventListener("change", draw);
-  controller.addEventListener("change", draw);
   scale.addEventListener("change", draw);
   share.addEventListener("change", draw);
-  windowSize.addEventListener("change", draw);
   new ResizeObserver(draw).observe(demand);
   draw();
 })();
