@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Results | Home EV control</title>
+<meta name="description" content="Compare peak-minimizing home EV controllers on a held-out Hydro-Québec week at four battery reserves.">
+<link rel="stylesheet" href="assets/style.css?v=home-chart-1">
+<script src="assets/peak-sweep.js?v=1" defer></script>
+<script src="assets/week-chart.js?v=home-chart-1" defer></script>
+</head>
+<body>
+<header><div class="wrap">
+<nav aria-label="Project"><span class="eyebrow">IFT6162 · Fall 2026 Final Project</span><a href="https://github.com/ElTogo/IFT6162_Projet">Repository</a></nav>
+<h1>Results</h1>
+<p class="lead">Explore the February 9–15, 2019 replay. Compare three controllers across four battery reserves using the same 20 home chargers.</p>
+<nav class="section-nav" aria-label="Site pages"><a href="index.html">Home</a><a href="results.html" aria-current="page">Results</a><a href="rl-oc.html">RL/OC</a></nav>
+</div></header>
+<main class="wrap">
+<section aria-labelledby="week-heading">
+<p class="eyebrow">The experiment</p>
+<h2 id="week-heading">Explore home charging and Québec demand</h2>
+<p id="week-period"></p>
+<div class="controls">
+<label>Minimum battery reserve <select id="chart-soc"><option value="50">50%</option><option value="60">60%</option><option value="70" selected>70%</option><option value="80">80%</option></select></label>
+<label>MPC stations to include
+<input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
+<small id="station-range"></small></label>
+<label>Time range <select id="week-range"><option value="week">Whole week</option><option value="day">First day</option></select></label>
+<label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option></select></label>
+<label>Demand scale <select id="grid-scale"><option value="local">One modeled site</option><option value="province">Québec-wide extrapolation</option></select></label></div>
+<fieldset class="trace-controls"><legend>Data to show in both charts</legend>
+<label><input type="checkbox" value="base" checked> Base Hydro-Québec demand</label>
+<label><input type="checkbox" value="mpc" checked> Online MPC</label>
+<label><input type="checkbox" value="neural" checked> Neural net</label>
+<label><input type="checkbox" value="forest" checked> Random forest</label></fieldset>
+<p>The upper chart overlays each controller’s dispatch on a scaled share of archived demand. The lower chart isolates the fleet’s effect. The one-site view uses a hypothetical share of provincial demand as its background. The Québec-wide extrapolation scales the dispatch to <span id="site-equivalent"></span> identical sites acting at the same time.</p>
+<div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
+<p class="week-legend" id="week-legend"></p></div>
+<div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
+<p id="week-result" aria-live="polite"></p>
+</section>
+<section aria-labelledby="daily-results"><p class="eyebrow">Controller performance</p><h2 id="daily-results">Daily results</h2>
+<p>At the poster’s 70% reserve, MPC lowered the peak twice, raised it four times, and left it unchanged once. On February 9 the random forest reproduced most of the MPC reduction (119.39 kW), while the neural net achieved 5.13 kW. Compare the other days below to see where each learned controller diverged from MPC.</p>
+<div class="controls"><label>Metric <select id="home-results-view">
+<option value="kw">Peak reduction (kW)</option>
+<option value="cad">Energy savings (CAD)</option>
+</select></label>
+<label>Minimum battery reserve <select id="table-soc"><option value="50">50%</option><option value="60">60%</option><option value="70" selected>70%</option><option value="80">80%</option></select></label></div>
+<p id="home-results-units"></p>
+<div class="table-scroll"><table aria-describedby="home-results-units"><thead><tr id="home-peaks-head"></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
+<h3 class="table-heading">Selected reserve at a glance</h3>
+<p id="summary-scope"></p>
+<div class="table-scroll"><table aria-describedby="summary-scope"><thead><tr><th scope="col">Controller</th><th scope="col">Days lower</th><th scope="col">Days higher</th><th scope="col">Days unchanged</th><th scope="col">Weekly net earnings (CAD)</th></tr></thead><tbody id="metrics"></tbody></table></div>
+</section>
+<section aria-labelledby="replay"><h2 id="replay">Replay a day from the selected week</h2>
+<p>Inspect the selected day at the current battery reserve with all 20 stations included. The shaded band marks the highest archived demand hour in Québec local time.</p>
+<div class="controls">
+<label>Replay day <select id="day"></select></label>
+<label>Measurement <select id="signal"><option value="site">Transformer load (kW)</option><option value="fleet">Net EV power (kW)</option><option value="province">Provincial demand (MW)</option></select></label>
+</div>
+<div class="plot"><canvas id="chart" role="img" aria-label="Closed-loop controller trajectories"></canvas><p id="legend"></p></div>
+<p id="day-result" aria-live="polite"></p>
+</section>
+<section aria-labelledby="reserve-results"><p class="eyebrow">Driver reserve</p><h2 id="reserve-results">Keeping more battery earned less</h2>
+<p>A higher reserve leaves less battery energy available to export. Weekly net earnings declined for all three controllers across the four reserves, while MPC lowered the peak on two days at every reserve. Earnings are for the full simulated fleet and equal export revenue minus charging cost under EV2Gym tariffs.</p>
+<div class="table-scroll"><table aria-label="Weekly net fleet earnings in Canadian dollars by battery reserve"><thead><tr><th scope="col">Reserve</th><th scope="col">Online MPC</th><th scope="col">Neural net</th><th scope="col">Random forest</th></tr></thead><tbody id="reserve-earnings"></tbody></table></div>
+</section>
+<section aria-labelledby="timing">
+<p class="eyebrow">Key result</p>
+<h2 id="timing">Timing is everything</h2>
+<p>Québec demand often peaked once in the morning and again in the evening during the February 9–15, 2019 test week. The simulation asks whether 20 home EVs with bidirectional chargers can export at the right hour to reduce the highest demand of the day.</p>
+<figure>
+<img src="assets/peak-timing.png" alt="Two pairs of plots align Québec demand with MPC fleet power. The fleet exports during the shaded peak hour on February 9 and charges during that hour on February 14.">
+<figcaption>Online MPC at 70% reserve. Shading marks each day’s highest archived demand hour. Positive fleet power is charging and negative power is export.</figcaption>
+</figure>
+<div class="timing-cases">
+<article><h3>February 9 · Peak fell 124.28 kW</h3><p>The EVs exported during the 07:00 peak. The reduction compares the highest demand over the entire day before and after dispatch.</p><a href="#replay" data-replay-date="2019-02-09">Replay February 9</a></article>
+<article><h3>February 14 · Peak rose 61.74 kW</h3><p>The same fleet charged during the 07:00 peak and began exporting an hour later. Discharging after a peak cannot undo it.</p><a href="#replay" data-replay-date="2019-02-14">Replay February 14</a></article>
+</div>
+</section>
+<section aria-labelledby="methods"><h2 id="methods">Simulation and controller methods</h2>
+<p>EV2Gym replays 20 home charging ports on one modeled 100 kW transformer at 15-minute intervals. Home load and solar generation affect transformer headroom. Weekend EVs stay plugged in. On weekdays each EV has a 70% chance of taking a trip, with departures sampled around 09:00 and returns around 17:00. Return times and battery energy are revealed on arrival.</p>
+<div class="methods">
+<article><h3>Online MPC</h3><p>Model predictive control uses recent demand to forecast upcoming intervals. Every 15 minutes it solves for charger actions that reduce the forecast peak while respecting operating limits, then applies the first action and replans.</p></article>
+<article><h3>Neural net</h3><p>Two 256-unit hidden layers learn to imitate MPC charger commands. Each reserve uses a separately trained model.</p></article>
+<article><h3>Random forest</h3><p>A multi-output forest learns MPC actions. At each reserve, the forest and neural policy are trained on the same MPC demonstrations.</p></article>
+</div>
+</section>
+<section><h2>Verification and limitations</h2>
+<p><strong>How peak reduction is measured.</strong> The daily table subtracts the maximum of archived demand plus net fleet power from the maximum of archived demand alone, with both quantities expressed in kW. The two maxima can occur at different times. The table uses the full fleet and the original demand scale independently of the chart controls. Each archived hourly demand value is held constant for four quarter-hour intervals.</p>
+<p><strong>What the reserve represents.</strong> The reserve is the minimum battery charge while connected and at unplugging. The simulator caps each trip’s sampled energy use at the energy available above the reserve.</p>
+<p><strong>How the comparison was held out.</strong> The learned controllers use MPC demonstrations from two training weeks and a separate week for validation. All controllers then replay the same held-out dates and simulated vehicle sessions at each reserve, with test seed 123. The results describe one test week.</p>
+<p><strong>What the simulation covers.</strong> EV2Gym models aggregate transformer limits. Feeder voltages and Québec retail billing are outside the model. The financial results use bundled simulator tariffs converted at C$1.5782 per euro using the Bank of Canada 2025 annual average. They exclude payments to individual drivers and station operator revenue.</p>
+</section>
+</main>
+<footer><div class="wrap"><a href="https://arxiv.org/abs/2404.01849">EV2Gym paper</a><a href="https://www.hydroquebec.com/documents-donnees/donnees-ouvertes/historique-demande-electricite-quebec/">Hydro-Québec demand archive</a><a href="https://github.com/ElTogo/IFT6162_Projet/tree/main/website">Reproduce the results</a></div></footer>
+</body></html>
