@@ -141,7 +141,7 @@ def plot_day_panel(ax_demand, ax_fleet, day, title):
 def plot_hero(sweep):
     """Fig 3: one day where the MPC hit the peak hour and one where it missed."""
     days = {day["date"]: day for day in week_days(sweep)}
-    fig, axes = plt.subplots(2, 2, figsize=(12, 7.6), sharex=True, sharey="row",
+    fig, axes = plt.subplots(2, 2, figsize=(12, 6.0), sharex=True, sharey="row",
                              gridspec_kw={"height_ratios": [1, 1.4], "hspace": 0.12, "wspace": 0.08})
     hit, miss = days[HIT_DAY], days[MISS_DAY]
     plot_day_panel(axes[0, 0], axes[1, 0], hit,
@@ -186,22 +186,22 @@ def plot_daily_bars(sweep):
 
 
 def plot_reserve(sweep):
-    """Fig 5: weekly money earned by the fleet as the drivers' reserve rises."""
-    fig, ax = plt.subplots(figsize=(8, 5))
+    """Fig 5: weekly money earned by the fleet as the drivers' reserve rises (compact)."""
+    fig, ax = plt.subplots(figsize=(6.2, 4.4))
     # Summary rows are ordered MPC, neural, forest; cost is negative when the fleet earns.
     summary_index = {"Online MPC (Reference)": 0, "Neural net": 1, "Random forest": 2}
     x = [int(reserve) for reserve in RESERVES]
     for name, color in CONTROLLERS:
         earned = [-sweep[reserve]["summary"][summary_index[name]][2] for reserve in RESERVES]
-        ax.plot(x, earned, "-o", color=color, linewidth=2.5, markersize=9,
-                markeredgecolor="white", markeredgewidth=2)
-        ax.annotate(f"{name}  C${earned[0]:.0f}", (x[0], earned[0]), xytext=(-10, 0),
-                    textcoords="offset points", ha="right", va="center", fontsize=12, color=TEXT)
+        ax.plot(x, earned, "-o", color=color, linewidth=3, markersize=10,
+                markeredgecolor="white", markeredgewidth=2, label=name)
     ax.set_xticks(x, [f"{value}%" for value in x])
-    ax.set_xlim(25, 84)
+    ax.set_xlim(46, 84)
     ax.set_ylim(0, 180)
-    ax.set_xlabel("Minimum battery kept for the driver", color=MUTED)
-    ax.set_ylabel("Earned over the week (C$)", color=MUTED)
+    ax.tick_params(labelsize=15)
+    ax.set_xlabel("Battery reserve kept for the driver", color=MUTED, fontsize=15)
+    ax.set_ylabel("Earned per week (C$)", color=MUTED, fontsize=15)
+    ax.legend(frameon=False, fontsize=14, loc="upper right")
     style_axis(ax)
     save(fig, "fig5_reserve")
 

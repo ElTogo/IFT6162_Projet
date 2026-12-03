@@ -31,16 +31,32 @@
 \newcommand{\iconpairlabel}[5]{%
   \parbox[c]{1in}{\centering\fontsize{44}{52}\selectfont\color{mpcblue}\faIcon{#1}\\[4pt]\faIcon{#2}}\hspace{0.25in}%
   \parbox[c]{#5}{\raggedright\textbf{#3}\par\vspace{4pt}{\fontsize{26}{32}\selectfont #4}}}
+% Compact label for the setup diagram: icon, bold title, one short line.
+\newcommand{\smalliconlabel}[3]{%
+  {\fontsize{52}{52}\selectfont\color{mpcblue}\faIcon{#1}}\hspace{0.2in}%
+  \begin{tabular}[c]{@{}l@{}}\textbf{#2}\\{\fontsize{24}{30}\selectfont #3}\end{tabular}}
 \pagestyle{empty}
 \hyphenpenalty=10000
 \exhyphenpenalty=10000
 
 \newcommand{\body}{\fontsize{34}{44}\selectfont\color{ink}}
-\newcommand{\figcap}[1]{\par\vspace{0.3in}{\fontsize{30}{40}\selectfont\color{muted}#1\par}}
+\newcommand{\figcap}[1]{\par\vspace{0.3in}{\raggedright\fontsize{30}{40}\selectfont\color{muted}#1\par}}
 % Section heading = the figure's message, in one short sentence.
 \newcommand{\heading}[2]{%
   {\fontsize{26}{30}\selectfont\bfseries\color{skyblue}#1\par}\vspace{0.15in}%
   {\fontsize{56}{66}\selectfont\bfseries\color{mpcblue}#2\par}\vspace{0.45in}}
+
+% Method item: icon, bold name, one short line (three sit side by side).
+\newcommand{\method}[3]{%
+  \begin{minipage}[t]{6.2in}
+    {\fontsize{46}{46}\selectfont\color{mpcblue}\faIcon{#1}}\par\vspace{0.12in}
+    {\fontsize{30}{36}\selectfont\bfseries\color{ink}#2\par}\vspace{0.06in}
+    {\raggedright\fontsize{26}{32}\selectfont\color{muted}#3\par}
+  \end{minipage}}
+% Checklist / limitation line with a leading icon.
+\newcommand{\point}[2]{%
+  \parbox[t]{0.8in}{\fontsize{36}{44}\selectfont\color{mpcblue}\faIcon{#1}}%
+  \parbox[t]{11.2in}{\raggedright\fontsize{32}{42}\selectfont\color{ink}#2}\par\vspace{0.25in}}
 
 \begin{document}
 \noindent
@@ -64,14 +80,14 @@
 
 % ---------------- Three columns ----------------
 \hspace*{1in}%
-% ===== Left column =====
+% ===== Left column: Problem + Model =====
 \begin{minipage}[t]{12in}
-  \heading{THE PROBLEM}{Québec peaks twice a day}
+  \heading{PROBLEM}{Québec peaks twice a day}
   \includegraphics[width=\linewidth]{figures/fig1_demand_week.pdf}
-  \figcap{Hydro-Québec demand, test week of Feb 9--15, 2019. The dot marks each day's highest hour.}
+  \figcap{Can 20 home EVs lower this peak by shifting charging and sending power back (V2G), without leaving drivers short? Test week: Feb 9--15, 2019.}
 
-  \vspace{1.3in}
-  \heading{THE SETUP}{20 home EVs, one controller}
+  \vspace{1.1in}
+  \heading{MODEL}{20 home EVs, one controller}
   \begin{center}
   \begin{tikzpicture}[
       box/.style={draw=mpcblue!45, line width=3pt, rounded corners=12pt,
@@ -84,57 +100,81 @@
     \node[ctrl]  (forecast) at (0, 0)
          {\iconlabel{chart-line}{Demand forecast}{from past days}{3.3in}};
     \node[plant] (dist)     at (6.6in, 0)
-         {\iconpairlabel{car-side}{home}{Disturbances}{car trips, home load, solar}{3.3in}};
+         {\iconpairlabel{car-side}{bolt}{Disturbances}{grid load, EV departures and arrivals}{3.3in}};
     \node[ctrl]  (control)  at (0, -3in)
          {\iconlabel{brain}{Controller}{MPC or learned policy}{3.3in}};
     \node[plant] (fleet)    at (6.6in, -3in)
          {\iconlabel{charging-station}{20 home EVs}{two-way chargers}{3.3in}};
-    \node[box, fill=white, minimum width=0in, minimum height=1.6in] (state) at (2.6in, -5.6in)
-         {\iconlabel{sync-alt}{State feedback}{every 15 min}{3in}};
+    \node[box, fill=white, minimum width=0in, minimum height=1.6in] (state) at (3.0in, -5.7in)
+         {\iconlabel{sync-alt}{State feedback}{battery level (SoC), plugged in, every~15~min}{3in}};
     \node[box, fill=white, draw=mpcblue, dashed, minimum width=11.5in, minimum height=1.6in]
          (limits) at (3.3in, -8.1in)
          {\iconlabel{shield-alt}{Operating constraints}{70\,\% battery reserve, charger rating, transformer limit}{9.4in}};
     \draw[arrow] (forecast) -- (control);
     \draw[arrow] (dist) -- (fleet);
-    \draw[arrow] (control) -- node[above, lbl] {\faIcon{bolt}\,kW} (fleet);
-    \draw[arrow] ([xshift=-0.9in]fleet.south) |- (state.east);
+    \draw[arrow] (control) -- node[above=2pt, font=\fontsize{22}{26}\selectfont\bfseries\color{mpcblue}] {Control} node[below=2pt, font=\fontsize{22}{26}\selectfont\color{mpcblue}] {kW} (fleet);
+    \draw[arrow] ([xshift=-0.4in]fleet.south) |- (state.east);
     \draw[arrow] (state.west) -| (control.south);
     \draw[arrow, dashed] ([xshift=1.7in]limits.north -| fleet.south) -- ([xshift=1.7in]fleet.south);
   \end{tikzpicture}
   \end{center}
-  \figcap{\textbf{Online MPC} plans the next 24 h and re-plans every 15 minutes.
-  A \textbf{random forest} and a \textbf{neural net} learn to copy it.}
+  \figcap{Control: charge (+) or export (--) power at each charger, every 15 minutes. Simulated in EV2Gym.}
 \end{minipage}%
 \hspace{1in}%
-% ===== Middle column =====
+% ===== Middle column: Method + Results =====
 \begin{minipage}[t]{20in}
-  \heading{KEY RESULT}{Timing is everything}
+  \heading{METHOD}{Plan with MPC, then learn to copy it}
+  \method{route}{Online MPC (Reference)}{Every 15 min, plans 24 h ahead to keep the day's peak as low as possible.}\hfill
+  \method{tree}{Random forest}{Learns to copy the MPC's decisions.}\hfill
+  \method{network-wired}{Neural net}{Same task, two 256-unit layers.}
+
+  \vspace{0.5in}
+  \heading{RESULTS}{Timing is everything}
   \includegraphics[width=\linewidth]{figures/fig3_hit_and_miss.pdf}
   \figcap{Same 20 cars, Online MPC (Reference). On Feb 9 they export right at the 07:00 peak.
   On Feb 14 they charge during the peak and export one hour too late.}
 
-  \vspace{1.1in}
-  % Conclusion box
-  \begin{tikzpicture}
-    \node[fill=mpcblue, rounded corners=24pt, inner sep=0.8in, text width=18.4in,
-          font=\fontsize{44}{58}\selectfont\color{white}] {%
-      {\fontsize{60}{70}\selectfont\bfseries Conclusion\par}\vspace{0.4in}
-      \textbf{1.}\ When the forecast caught the peak hour, 20 home EVs cut it by up to \textbf{124\,kW}.\par\vspace{0.3in}
-      \textbf{2.}\ When it missed, recharging made a new peak: the MPC lowered the peak on \textbf{2 of 7} days and raised it on \textbf{4}.\par\vspace{0.3in}
-      \textbf{3.}\ A random forest copied the MPC well, a neural net did not, and every car kept its reserve.};
+  \vspace{0.75in}
+  \begin{minipage}[t]{11.6in}
+  \begin{tikzpicture}[baseline=(current bounding box.north)]
+    \node[fill=mpcblue, rounded corners=24pt, inner sep=0.4in, text width=10.8in,
+          font=\fontsize{32}{41}\selectfont\color{white}] {%
+      {\fontsize{46}{54}\selectfont\bfseries Conclusion\par}\vspace{0.2in}
+      \textbf{1.}\ When the forecast caught the peak hour, 20 home EVs cut it by up to \textbf{124\,kW}.\par\vspace{0.2in}
+      \textbf{2.}\ When it missed, recharging made a new peak: lowered on \textbf{2 of 7} days, raised on \textbf{4}.\par\vspace{0.2in}
+      \textbf{3.}\ The random forest copied the MPC; the neural net did not.};
   \end{tikzpicture}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{7.9in}
+    \vspace{-0.6in}
+    {\fontsize{34}{42}\selectfont\bfseries\color{mpcblue}Earnings vs.\ battery reserve\par}\vspace{0.15in}
+    \includegraphics[width=\linewidth]{figures/fig5_reserve.pdf}
+    {\fontsize{26}{32}\selectfont\color{muted}EV2Gym tariffs in C\$, not a Hydro-Québec bill.\par}
+  \end{minipage}
 \end{minipage}%
 \hspace{1in}%
-% ===== Right column =====
+% ===== Right column: Results + Verification + Limitations =====
 \begin{minipage}[t]{12in}
   \heading{RESULTS}{Controller performance}
   \includegraphics[width=\linewidth]{figures/fig4_daily_peak.pdf}
   \figcap{Change in each day's peak, 70\,\% reserve. Above zero is better.}
 
-  \vspace{1.3in}
-  \heading{DRIVER RESERVE}{Keeping more battery earns less}
-  \includegraphics[width=\linewidth]{figures/fig5_reserve.pdf}
-  \figcap{Peak results barely change with the reserve. Earnings use EV2Gym's simulated tariffs in C\$, not a Québec bill.}
+  \vspace{1in}
+  \heading{VERIFICATION}{What we checked}
+  \point{check-circle}{Same week, cars and seed for all three controllers.}
+  \point{check-circle}{Transformer stayed under its limit at every step.}
+  \point{check-circle}{No battery went below the 70\,\% reserve.}
+  \point{check-circle}{Test week never seen in training.}
+
+  \vspace{0.5in}
+  {\fontsize{56}{66}\selectfont\bfseries\color{mpcblue}Limitations\par}\vspace{0.45in}
+  \point{exclamation-triangle}{One test week and one seed: few days.}
+  \point{exclamation-triangle}{Hourly demand and a simple forecast can miss the peak hour.}
+  \point{exclamation-triangle}{20 cars ($\approx$150\,kW) vs.\ $\approx$30\,GW: a proof of concept.}
+
+  \vspace{0.6in}
+  {\fontsize{56}{66}\selectfont\bfseries\color{mpcblue}Potential customers\par}\vspace{0.45in}
+  \point{building}{\textbf{Hydro-Québec}, through a program like Hilo: customers get a rebate (ristourne) when their EV helps lower the peak.}
 \end{minipage}
 
 % ---------------- Footer ----------------
