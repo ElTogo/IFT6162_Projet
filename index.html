@@ -4,66 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Can parked EVs shave Québec’s electricity peak?</title>
-<meta name="description" content="A closed-loop comparison of fast charging, MPC, and a learned EV charging policy on Hydro-Québec demand.">
-<link rel="stylesheet" href="assets/style.css">
-<script src="assets/results.js" defer></script>
-<script src="assets/replay.js" defer></script>
-<script src="assets/home-week.js?v=forest-1" defer></script>
-<script src="assets/week-chart.js?v=forest-range-1" defer></script>
+<meta name="description" content="Compare peak-minimizing home EV controllers on a held-out Hydro-Québec week at four battery reserves.">
+<link rel="stylesheet" href="assets/style.css?v=home-chart-1">
+<script src="assets/peak-sweep.js?v=1" defer></script>
+<script src="assets/week-chart.js?v=home-chart-1" defer></script>
 </head>
 <body>
 <header><div class="wrap">
-<nav><span>IFT6162 · Final project</span><a href="https://github.com/ElTogo/IFT6162_Projet">Repository</a></nav>
+<nav aria-label="Project"><span class="eyebrow">IFT6162 · Fall 2026 Final Project</span><a href="https://github.com/ElTogo/IFT6162_Projet">Repository</a></nav>
 <h1>Can parked EVs shave Québec’s electricity peak?</h1>
-<p id="headline" class="lead">Comparing three charging controllers on the same four held-out demand traces.</p>
+<p class="lead">Can 20 parked EVs help when demand peaks? We replayed one winter week with three controllers. At a 70% battery reserve, online MPC lowered the daily peak twice, by up to <strong>124.28 kW</strong>.</p>
+<nav class="section-nav" aria-label="Site pages"><a href="index.html" aria-current="page">Home</a><a href="results.html">Results</a><a href="rl-oc.html">RL/OC</a></nav>
 </div></header>
 <main class="wrap">
+<section aria-labelledby="control-loop">
+<p class="eyebrow">The setup</p>
+<h2 id="control-loop">How the home EV fleet is controlled</h2>
+<figure class="system-diagram">
+<div class="system-map" aria-hidden="true">
+  <div class="system-node system-controller">
+    <svg viewBox="0 0 48 48"><rect x="10" y="10" width="28" height="28" rx="5"/><path d="M17 5v5m7-5v5m7-5v5m-14 28v5m7-5v5m7-5v5M5 17h5m-5 7h5m-5 7h5m28-14h5m-5 7h5m-5 7h5"/><path d="m26 16-8 10h6l-2 7 8-11h-6z"/></svg>
+    <strong>MPC / policy</strong>
+  </div>
+  <div class="system-signal system-control"><span>Control</span><svg viewBox="0 0 48 48"><path d="M43 5 5 43" stroke-dasharray="5 4"/><path d="M5 29v14h14"/></svg></div>
+  <div class="system-signal system-forecast"><span>Forecast</span><svg viewBox="0 0 48 48"><path d="M43 43 5 5" stroke-dasharray="5 4"/><path d="M5 19V5h14"/></svg></div>
+  <div class="system-node system-ev">
+    <svg viewBox="0 0 48 48"><path d="M4 33v-8l6-4 5-8h19l5 8 5 4v8h-6m-24 0h20M10 21h29"/><circle cx="10" cy="33" r="4"/><circle cx="38" cy="33" r="4"/><path d="m25 24-4 4h6l-4 4"/></svg>
+    <strong>EV</strong>
+  </div>
+  <span class="system-power system-unplug">↔</span>
+  <div class="system-node system-charger">
+    <svg viewBox="0 0 48 48"><path d="m4 23 20-16 20 16M9 20v21h30V20"/><path d="M20 22v6m8-6v6m-11 0h14v3a7 7 0 0 1-14 0zm7 10v3"/></svg>
+    <strong>Home charger</strong>
+  </div>
+  <span class="system-power">↔</span>
+  <div class="system-node system-transformer">
+    <svg viewBox="0 0 48 48"><path d="M3 10h10v4a5 5 0 0 1 0 10 5 5 0 0 1 0 10v4H3m42-28H35v4a5 5 0 0 0 0 10 5 5 0 0 0 0 10v4h10M22 10v28m4-28v28"/></svg>
+    <strong>Transformer</strong><span>100 kW</span>
+  </div>
+  <span class="system-power">↔</span>
+  <div class="system-node system-grid">
+    <svg viewBox="0 0 48 48"><path d="M12 43 21 6h6l9 37M8 15h32M5 24h38M8 15v4m32-4v4M5 24v4m38-4v4M17 24l16 12m-2-12L15 36m0 0h18"/></svg>
+    <strong>Hydro-Québec grid</strong>
+  </div>
+</div>
+<figcaption>The grid demand forecast informs the controller, which sends commands to the home charger. The EV can unplug or, while connected, charge and export through the shared transformer. The simulation models 20 home chargers.</figcaption>
+</figure>
+</section>
+<section aria-labelledby="timing">
+<p class="eyebrow">Key result</p>
+<h2 id="timing">Timing is everything</h2>
+<p>Québec demand often peaked once in the morning and again in the evening during the February 9–15, 2019 test week. The simulation asks whether 20 home EVs with bidirectional chargers can export at the right hour to reduce the highest demand of the day.</p>
+<figure>
+<img src="assets/peak-timing.png" alt="Two pairs of plots align Québec demand with MPC fleet power. The fleet exports during the shaded peak hour on February 9 and charges during that hour on February 14.">
+<figcaption>Online MPC at 70% reserve. Shading marks each day’s highest archived demand hour. Positive fleet power is charging and negative power is export.</figcaption>
+</figure>
+<div class="timing-cases">
+<article><h3>February 9 · Peak fell 124.28 kW</h3><p>The EVs exported during the 07:00 peak. The reduction compares the highest demand over the entire day before and after dispatch.</p><a href="results.html?day=2019-02-09#replay">Replay February 9</a></article>
+<article><h3>February 14 · Peak rose 61.74 kW</h3><p>The same fleet charged during the 07:00 peak and began exporting an hour later. Discharging after a peak cannot undo it.</p><a href="results.html?day=2019-02-14#replay">Replay February 14</a></article>
+</div>
+</section>
 <section aria-labelledby="week-heading">
-<h2 id="week-heading">Home charging over a full week</h2>
+<p class="eyebrow">The experiment</p>
+<h2 id="week-heading">Explore home charging and Québec demand</h2>
 <p id="week-period"></p>
-<div class="controls"><label>MPC stations to include
+<div class="controls">
+<label>Minimum battery reserve <select id="chart-soc"><option value="50">50%</option><option value="60">60%</option><option value="70" selected>70%</option><option value="80">80%</option></select></label>
+<label>MPC stations to include
 <input type="number" id="station-count" min="0" step="1" aria-describedby="station-range">
 <small id="station-range"></small></label>
 <label>Time range <select id="week-range"><option value="week">Whole week</option><option value="day">First day</option></select></label>
 <label>Québec demand per site <select id="grid-share"><option value="0.001">0.1%</option><option value="0.0001" selected>0.01%</option></select></label>
 <label>Demand scale <select id="grid-scale"><option value="local">One modeled site</option><option value="province">Québec-wide extrapolation</option></select></label></div>
-<p>The chart compares archived Hydro-Québec demand with each controller's effect on the same seven-day replay. In the local view, read the original demand in MW on the right axis and the selected share in kW on the left. The Québec-wide view assumes <span id="site-equivalent"></span> identical sites dispatch at the same time.</p>
-<p id="week-scenario-notes"></p>
+<fieldset class="trace-controls"><legend>Data to show in both charts</legend>
+<label><input type="checkbox" value="base" checked> Base Hydro-Québec demand</label>
+<label><input type="checkbox" value="mpc" checked> Online MPC</label>
+<label><input type="checkbox" value="neural" checked> Neural net</label>
+<label><input type="checkbox" value="forest" checked> Random forest</label></fieldset>
+<p>The upper chart overlays each controller’s dispatch on a scaled share of archived demand. The lower chart isolates the fleet’s effect. The one-site view uses a hypothetical share of provincial demand as its background. The Québec-wide extrapolation scales the dispatch to <span id="site-equivalent"></span> identical sites acting at the same time.</p>
 <div class="plot"><canvas id="week-demand" role="img" aria-label="Modeled demand before and after charging-site dispatch"></canvas>
-<p class="week-legend"><span>Original Hydro-Québec demand</span><span>Online MPC</span><span>Neural policy</span><span data-forest hidden>Random forest</span></p></div>
+<p class="week-legend" id="week-legend"></p></div>
 <div class="plot fleet-effect"><canvas id="week-delta" role="img" aria-label="Change in demand from the selected stations"></canvas></div>
 <p id="week-result" aria-live="polite"></p>
-</section>
-<section><h2>Home policy on the held-out week</h2>
-<p id="home-policy-checks"></p>
-<p>Positive values mean the controller lowered the day's peak relative to archived Hydro-Québec demand. These results use all 20 stations at one simulated site.</p>
-<div class="table-scroll"><table><thead><tr><th>Date</th><th>Online MPC (kW)</th><th>Neural policy (kW)</th><th data-forest hidden>Random forest (kW)</th></tr></thead><tbody id="home-daily-peaks"></tbody></table></div>
-</section>
-<section aria-labelledby="replay"><h2 id="replay">Replay a workday</h2>
-<p>Switch the historical demand trace and view how all three controllers responded. The fleet has twenty one-port chargers on a single 100 kW transformer.</p>
-<div class="controls">
-<label>Workday <select id="day"></select></label>
-<label>Measurement <select id="signal"><option value="site">Transformer load (kW)</option><option value="fleet">Net EV power (kW)</option><option value="province">Provincial demand (MW)</option></select></label>
-</div>
-<div class="plot"><canvas id="chart" role="img" aria-label="Closed-loop controller trajectories"></canvas><p id="legend"></p></div>
-<p id="day-result" aria-live="polite"></p>
-</section>
-<section><h2>What the controllers decide</h2>
-<p>At each 15-minute step, a signed charger command changes battery energy and site load. Current state includes connected vehicles, battery energy, departure targets and transformer headroom. Arrivals, solar output, base load and provincial demand vary over time. Scheduling matters because energy discharged now reduces what remains available at departure.</p>
-<div class="methods">
-<article><h3>Charge as fast as possible</h3><p>Requests maximum charging at occupied ports. The same instantaneous transformer filter caps the command.</p></article>
-<article><h3>Online MPC</h3><p>Minimizes forecast peak demand plus fleet power over the remaining day. It replans every 15 minutes and enforces battery limits and a 70% departure floor.</p></article>
-<article><h3>Learned policy</h3><p>A neural network imitates MPC commands. A safety filter limits dispatch, and MPC handles recovery when a connected EV is below its departure floor.</p></article>
-</div>
-</section>
-<section><h2>Held-out results</h2>
-<p>Episode means across four matched dates and seeds. A positive peak reduction means lower modeled provincial demand. Decision latency includes the full action pipeline and excludes simulator stepping.</p>
-<div class="table-scroll"><table><thead><tr><th>Controller</th><th>Peak reduction<br>kW</th><th>Energy cost<br>EUR</th><th>Departure targets<br>met</th><th>Decision time<br>ms</th></tr></thead><tbody id="metrics"></tbody></table></div>
-</section>
-<section><h2>Verification and limitations</h2>
-<p>Test seeds were excluded from training and validation. Each controller replayed the same seeded sessions and physical conditions. We checked action and SoC bounds, departure targets, transformer violations and energy accounting. Historical provincial demand is hourly and held constant across its four quarter-hour intervals.</p>
-<p>EV2Gym applies an aggregate transformer constraint. The experiment does not model feeder voltages or infer actual province-wide savings. Energy cost uses EV2Gym’s bundled tariffs and 2022 fallback, in EUR. It excludes driver remuneration and station revenue. Battery degradation is diagnostic. The separate perfect-demand benchmark is hindsight.</p>
-<p><a href="https://arxiv.org/abs/2404.01849">EV2Gym paper</a> · <a href="https://www.hydroquebec.com/documents-donnees/donnees-ouvertes/historique-demande-electricite-quebec/">Hydro-Québec archive</a></p>
+<a class="results-button" href="results.html#daily-results">View all results</a>
 </section>
 </main>
+<footer><div class="wrap"><a href="https://arxiv.org/abs/2404.01849">EV2Gym paper</a><a href="https://www.hydroquebec.com/documents-donnees/donnees-ouvertes/historique-demande-electricite-quebec/">Hydro-Québec demand archive</a><a href="https://github.com/ElTogo/IFT6162_Projet/tree/main/website">Reproduce the results</a></div></footer>
 </body></html>
