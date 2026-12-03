@@ -16,73 +16,24 @@
 </div></header>
 <main class="wrap">
 <section><h2>One decision every 15 minutes</h2>
-<p>The daily-target experiment extends the peak-minimizing controller shown on the Results page. Its centralized economic model predictive controller (MPC) coordinates all 20 ports to lower the provincial daily peak by at least 1 kW. Electricity earnings are measured separately.</p>
-<p>Every 15 minutes, HiGHS solves a continuous linear program over the next 24 hours. A full horizon contains 96 intervals and up to 1,920 port-power decisions. The controller applies the first set of commands, observes the fleet and solves again. The horizon shortens at the end of the replay.</p>
-<p>The controller is deterministic and certainty-equivalent. It builds one forecast from current published demand and profiles from one, two and seven days earlier. A correction for the current demand anomaly fades over time. The hedged variant adds a soft preference for 1.25 kW of fleet export each interval.</p></section>
-<section><h2>Optimal-control formulation</h2>
+<p>The poster compares a centralized peak-minimizing MPC with two learned controllers on 20 home chargers. Every 15 minutes, the MPC solves a continuous linear program with HiGHS and applies the first command for each charger.</p>
+<p>The forecast horizon ends at the next Québec midnight or the end of the replay, up to 96 quarter-hour intervals. The demand forecast uses the previous day’s profile adjusted for the latest observed deviation, which fades with a four-hour time constant.</p></section><section><h2>Optimal-control formulation</h2>
 <p>Let <i>p</i> be the signed power in kW at a connected port and <i>e</i> its battery energy in kWh. With unit efficiency and a quarter-hour step, the battery dynamics are</p>
 <figure class="equation"><figcaption>Battery energy after 15 minutes</figcaption><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>e</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>e</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub><mo>+</mo><mn>0.25</mn><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub></math></figure>
 <p>Each session starts at measured energy. The optimizer respects battery capacity, the driver’s reserve, charger and vehicle power limits, and the shared transformer’s import and export headroom after local load. The departure requirement equals the reserve. Separate experiments use reserves of 50%, 60%, 70% and 80%.</p>
-<h3>What the optimizer minimizes</h3>
-<p>For each calendar day, M is its predicted managed maximum including peaks already observed, and B is its predicted baseline maximum. P is the sum of port powers at an interval. Write [x]<sub>+</sub> for max(x, 0).</p>
-<figure class="equation objective-equation" tabindex="0" aria-label="MPC objective">
-<math display="block" xmlns="http://www.w3.org/1998/Math/MathML">
-<semantics>
-  <mrow>
-    <munder><mo>min</mo><mi>p</mi></munder>
-    <munder>
-      <munder accentunder="true">
-        <mrow>
-          <munder><mo>∑</mo><mi>d</mi></munder>
-          <mo stretchy="true">(</mo>
-          <mn>100</mn>
-          <msub><mrow><mo>[</mo><msub><mi>M</mi><mi>d</mi></msub><mo>−</mo><msub><mi>B</mi><mi>d</mi></msub><mo>+</mo><mn>1</mn><mo>]</mo></mrow><mo>+</mo></msub>
-          <mo>+</mo>
-          <msub><mrow><mo>[</mo><msub><mi>M</mi><mi>d</mi></msub><mo>−</mo><msub><mi>B</mi><mi>d</mi></msub><mo>]</mo></mrow><mo>+</mo></msub>
-          <mo stretchy="true">)</mo>
-        </mrow>
-        <mo stretchy="true">⏟</mo>
-      </munder>
-      <mtext>daily target shortfall and peak increase</mtext>
-    </munder>
-    <mo>+</mo>
-    <munder>
-      <munder accentunder="true">
-        <mrow>
-          <mi mathvariant="normal">Δ</mi><mi>t</mi>
-          <munder><mo>∑</mo><mi>k</mi></munder>
-          <mo stretchy="true">(</mo>
-          <mn>0.001</mn><munder><mo>∑</mo><mi>i</mi></munder>
-          <mo stretchy="false">|</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub><mo stretchy="false">|</mo>
-          <mo>+</mo>
-          <mn>5</mn><msub><mrow><mo>[</mo><msub><mi>P</mi><mi>k</mi></msub><mo>+</mo><mn>1.25</mn><mo>]</mo></mrow><mo>+</mo></msub>
-          <mo stretchy="true">)</mo>
-        </mrow>
-        <mo stretchy="true">⏟</mo>
-      </munder>
-      <mtext>battery throughput and export-hedge shortfall</mtext>
-    </munder>
-    <mo>.</mo>
-  </mrow>
-  <annotation encoding="application/x-tex">
-\min_{p}
-\underbrace{\sum_{d}\left(100[M_d-B_d+1]_+ + [M_d-B_d]_+\right)}_{\text{daily target shortfall and peak increase}}
-+
-\underbrace{\Delta t\sum_{k}\left(0.001\sum_{i}|p_{i,k}|+5[P_k+1.25]_+\right)}_{\text{battery throughput and export-hedge shortfall}}.
-  </annotation>
-</semantics>
-</math>
-</figure>
-<p>The controller sums daily costs over days and interval costs over steps. Missing the 1 kW target incurs a penalty, with an additional cost for raising the peak. The interval terms discourage cycling and export-hedge shortfall. Slack variables keep the program linear. Tracking each day’s running maximum gives a Bolza-style formulation with running and end-of-day costs, including when the horizon crosses midnight.</p></section>
-<section><h2>Learning the controller’s actions</h2>
+<h3>Poster MPC objective</h3>
+<p>At each decision, the controller minimizes the highest predicted provincial demand over the remaining horizon, with a small cost for energy moved through the batteries. Let B be the maximum baseline forecast over that horizon and D̂<sub>k</sub> the baseline forecast at interval k, both in kW.</p>
+<figure class="equation objective-equation"><figcaption>Peak relative to forecast baseline, plus battery throughput</figcaption>
+<math display="block" aria-label="Minimize over charger powers p and peak offset z: z plus 0.01 times delta t times the sum of absolute charger powers." xmlns="http://www.w3.org/1998/Math/MathML">
+<munder><mo>min</mo><mrow><mi>p</mi><mo>,</mo><mi>z</mi></mrow></munder><mspace width="0.5em"/><mi>z</mi><mo>+</mo><mn>0.01</mn><mi>Δt</mi><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></munder><mo>|</mo><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub><mo>|</mo></math>
+<math display="block" aria-label="For every interval k, z is at least forecast demand minus B plus total fleet power." xmlns="http://www.w3.org/1998/Math/MathML">
+<mi>z</mi><mo>≥</mo><msub><mover><mi>D</mi><mo>^</mo></mover><mi>k</mi></msub><mo>−</mo><mi>B</mi><mo>+</mo><munder><mo>∑</mo><mi>i</mi></munder><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub><mo>,</mo><mspace width="0.5em"/><mo>∀</mo><mi>k</mi></math></figure>
+<p>Positive port power charges a vehicle and negative power exports to the grid. At the optimum, z equals the largest predicted managed demand minus B. A negative z predicts a reduction. Multiplying absolute port power by Δt = 0.25 hours gives battery throughput in kWh. The poster reports the realized reduction after comparing the two full-day maxima.</p></section><section><h2>Learning the controller’s actions</h2>
 <p>The learning method is supervised imitation. Each training example pairs a causal observation with the MPC teacher’s safety-filtered commands for all 20 chargers. During replay, each student’s predictions pass through the same instantaneous safety filter.</p>
-<div class="methods"><article><h3>Random forest</h3><p>100 regression trees jointly predict 20 actions. Each split considers half the features and each leaf needs three samples. Validation compared maximum depths 6 and 12. The 70% checkpoint selected depth 6, allowing up to 64 leaves per tree.</p></article>
-<article><h3>Neural policy</h3><p>399 standardized inputs feed two 256-unit ReLU layers and 20 tanh outputs. Training uses Adam, a 0.001 learning rate, batches of 128 and weighted mean squared action error. Validation compared epochs 15 and 40 and selected epoch 40 at 70% reserve.</p></article></div>
+<div class="methods"><article><h3>Random forest</h3><p>100 regression trees jointly predict 20 actions. Each split considers half the features and each leaf needs three samples. Validation compared maximum depths 6, 12 and unrestricted. The 70% checkpoint selected depth 6, allowing up to 64 leaves per tree.</p></article>
+<article><h3>Neural policy</h3><p>399 standardized inputs feed two 256-unit ReLU layers and 20 tanh outputs. Training uses Adam, a 0.001 learning rate, batches of 256 and mean squared action error. Validation selected epoch 19 at 70% reserve.</p></article></div>
 <h3 class="table-heading">Training and evaluation</h3>
-<p>The daily experiment uses two training weeks (1,344 sequential examples), two validation weeks and three separately assigned fresh test weeks. Both learners use seed 42. Training intervals within 0.1 MW of the actual daily peak receive six times the weight. During execution only information available at the decision time enters the observation.</p>
-<p>Checkpoint selection evaluates safety and target attainment in closed-loop validation. Small errors can add across 20 ports, and an error at the peak can change the day’s outcome.</p></section>
-<section><h2>What perfect information buys</h2>
-<p>The hindsight benchmark sees the entire demand trace, vehicle sessions and transformer headroom. Its mixed-integer scheduler first maximizes the number of days meeting the target, then minimizes peak increases, then throughput. It bounds performance under the simplified model. Its advantage reflects advance information, a longer horizon and a different ordering of objectives.</p></section>
+<p>Two training weeks provide 1,344 examples. A separate week selects checkpoints by validation action error. The poster evaluates each controller on the same February 9–15, 2019 replay (seed 123).</p></section>
 </main>
 <footer><div class="wrap"><a href="https://arxiv.org/abs/2404.01849">EV2Gym paper</a><a href="https://www.hydroquebec.com/documents-donnees/donnees-ouvertes/historique-demande-electricite-quebec/">Hydro-Québec demand archive</a><a href="https://github.com/ElTogo/IFT6162_Projet/tree/main/website">Reproduce the results</a></div></footer>
 </body></html>
