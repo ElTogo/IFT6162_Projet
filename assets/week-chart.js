@@ -29,7 +29,27 @@
   controls.stations.value = 20;
   byId("station-range").textContent = "0–20. Neural and forest traces always use all 20.";
 
-  function plot(canvas, series, unit, labels, {originalScale = null, peakStart = null} = {}) {
+  function weekBounds(siteScale) {
+    const demand = [Infinity, -Infinity];
+    const fleet = [0, 0];
+    for (const reserve of Object.values(window.peakSweep)) {
+      for (const day of reserve.weeks[0].days) {
+        for (const [, archived, stations, neural, forest] of day.samples) {
+          let mpc = 0;
+          const effects = [0, neural, forest, ...stations.map(power => (mpc += power))];
+          const low = Math.min(...effects);
+          const high = Math.max(...effects);
+          fleet[0] = Math.min(fleet[0], low);
+          fleet[1] = Math.max(fleet[1], high);
+          demand[0] = Math.min(demand[0], archived * siteScale + low);
+          demand[1] = Math.max(demand[1], archived * siteScale + high);
+        }
+      }
+    }
+    return {demand, fleet};
+  }
+
+  function plot(canvas, series, unit, labels, {originalScale = null, peakStart = null, yBounds = null} = {}) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const ratio = window.devicePixelRatio || 1;
     canvas.width = w * ratio;
@@ -39,11 +59,11 @@
     const bounds = series.flatMap(trace => trace.values);
     ctx.fillStyle = "#5f6b76";
     ctx.font = "12px system-ui";
-    if (!bounds.length) {
+    if (!bounds.length && !yBounds) {
       ctx.fillText("Choose a series to display.", 12, 24);
       return;
     }
-    const low = Math.min(...bounds), high = Math.max(...bounds);
+    const [low, high] = yBounds ?? [Math.min(...bounds), Math.max(...bounds)];
     const margin = Math.max(0.01, (high - low) * .08);
     const right = w - (originalScale === null ? 16 : 62);
     const x = i => 60 + i * (right - 60) / Math.max(1, labels.length - 1);
@@ -115,6 +135,7 @@
     const unit = province ? "MW" : "kW";
     const archived = rows.map(row => row[1] * (province ? 1 : 1000 * share));
     const multiplier = province ? 1 / (1000 * share) : 1;
+    const bounds = weekBounds(1000 * share);
     const effects = controllers.map((trace, index) => ({
       ...trace, values: rows.map(row => multiplier * (index === 0
         ? row[2].slice(0, count).reduce((sum, value) => sum + value, 0) : row[2 + index]))
@@ -124,8 +145,9 @@
     const original = showBase ? [{...baselineStyle, values: archived}] : [];
     const zero = showBase ? [{...baselineStyle, values: rows.map(() => 0)}] : [];
     plot(byId("week-demand"), [...original, ...adjusted], `Demand (${unit})`, labels,
-      {originalScale: province ? null : 1 / (1000 * share)});
-    plot(byId("week-delta"), [...zero, ...effects], `Fleet effect (${unit}) · negative means relief`, labels);
+      {originalScale: province ? null : 1 / (1000 * share), yBounds: bounds.demand.map(value => value * multiplier)});
+    plot(byId("week-delta"), [...zero, ...effects], `Fleet effect (${unit}) · negative means relief`, labels,
+      {yBounds: bounds.fleet.map(value => value * multiplier)});
     legend(byId("week-legend"), [...original, ...effects]);
     const change = adjusted.map(trace =>
       `${trace.name} ${signed(peak(trace.values) - peak(archived))} ${unit}`);
