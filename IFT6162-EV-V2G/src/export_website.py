@@ -4,9 +4,8 @@ import csv
 import json
 from argparse import ArgumentParser
 from datetime import datetime
+from math import isclose
 from pathlib import Path
-
-import numpy as np
 
 from currency import CAD_PER_EUR
 from environment import PROJECT, RESULTS
@@ -22,8 +21,12 @@ def load_peak_week(reserve):
     """Read the matched held-out replay for one peak-minimization reserve."""
     home = RESULTS / f"grid_peak_home_20_7d_{reserve}soc"
     mpc = RESULTS / f"consecutive_home_{reserve}soc/mpc_trajectory.csv"
-    traces = [read_rows(mpc), *[read_rows(home / f"trajectories/{name}_smoke_seed_123.csv")
-                               for name in ("policy", "random_forest")]]
+    trajectories = home / "trajectories"
+    traces = [
+        read_rows(mpc),
+        read_rows(trajectories / "policy_smoke_seed_123.csv"),
+        read_rows(trajectories / "random_forest_smoke_seed_123.csv"),
+    ]
     days = {}
     daily_powers = {}
     for mpc_row, neural, forest in zip(*traces, strict=True):
@@ -38,11 +41,12 @@ def load_peak_week(reserve):
         powers = json.loads(mpc_row["station_power_kw"])
         if len(powers) != 20:
             raise ValueError("The sweep requires 20 charging stations.")
-        np.testing.assert_allclose(sum(powers), float(mpc_row["ev_power_kw"]), atol=1e-6, rtol=0)
         fleet_powers = [float(row["ev_power_kw"]) for row in rows]
+        if not isclose(sum(powers), fleet_powers[0], abs_tol=1e-6, rel_tol=0):
+            raise ValueError("MPC station powers must sum to the recorded fleet power.")
         daily_powers.setdefault(date, []).append([float(demand), *fleet_powers])
         day["samples"].append([local.strftime("%H:%M"), float(demand), [round(value, 5) for value in powers],
-                               round(float(neural["ev_power_kw"]), 5), round(float(forest["ev_power_kw"]), 5),
+                               round(fleet_powers[1], 5), round(fleet_powers[2], 5),
                                *[round(float(row["p_grid_kw"]), 5) for row in rows], float(mpc_row["p_limit_kw"])])
         for index, row in enumerate(rows):
             if "net_energy_cost_cad" in row:

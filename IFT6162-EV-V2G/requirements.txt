@@ -10,3 +10,4 @@ multicopula==0.0.2
 gymnasium==1.4.0
 scikit-learn==1.9.1
 ../EV2Gym
+torch==2.9.1
