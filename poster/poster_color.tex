@@ -1,0 +1,153 @@
+% Color draft poster: home charging, 48 x 36 in landscape.
+% Figures come from make_poster_figures.py (run it first). Build: pdflatex poster_color.tex
+\documentclass{article}
+\usepackage[paperwidth=48in, paperheight=36in, margin=0in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{anyfontsize}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{fontawesome5}
+\usetikzlibrary{positioning, arrows.meta}
+
+% The four poster colors (same as the figures) plus text inks.
+\definecolor{mpcblue}{HTML}{1D4E9E}
+\definecolor{skyblue}{HTML}{4FA3E0}
+\definecolor{alertred}{HTML}{D7263D}
+\definecolor{demandgray}{HTML}{8C96A0}
+\definecolor{ink}{HTML}{1A1A1A}
+\definecolor{muted}{HTML}{5F6B76}
+\definecolor{lightgray}{HTML}{E9EDF1}
+
+\setlength{\parindent}{0pt}
+% Diagram label: a large blue icon to the left of a bold title and a short line.
+\newcommand{\iconlabel}[4]{%
+  \parbox[c]{1in}{\centering\fontsize{66}{66}\selectfont\color{mpcblue}\faIcon{#1}}\hspace{0.25in}%
+  \parbox[c]{#4}{\raggedright\textbf{#2}\par\vspace{4pt}{\fontsize{26}{32}\selectfont #3}}}
+% Same label with two stacked icons (for trips and home load).
+\newcommand{\iconpairlabel}[5]{%
+  \parbox[c]{1in}{\centering\fontsize{44}{52}\selectfont\color{mpcblue}\faIcon{#1}\\[4pt]\faIcon{#2}}\hspace{0.25in}%
+  \parbox[c]{#5}{\raggedright\textbf{#3}\par\vspace{4pt}{\fontsize{26}{32}\selectfont #4}}}
+\pagestyle{empty}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\newcommand{\body}{\fontsize{34}{44}\selectfont\color{ink}}
+\newcommand{\figcap}[1]{\par\vspace{0.3in}{\fontsize{30}{40}\selectfont\color{muted}#1\par}}
+% Section heading = the figure's message, in one short sentence.
+\newcommand{\heading}[2]{%
+  {\fontsize{26}{30}\selectfont\bfseries\color{skyblue}#1\par}\vspace{0.15in}%
+  {\fontsize{56}{66}\selectfont\bfseries\color{mpcblue}#2\par}\vspace{0.45in}}
+
+\begin{document}
+\noindent
+% ---------------- Title band ----------------
+\begin{tikzpicture}[remember picture, overlay]
+  \fill[white] (current page.north west) rectangle (current page.south east);
+  \fill[mpcblue] (current page.north west) rectangle ([yshift=-6.3in]current page.north east);
+  \fill[lightgray] ([yshift=-33.4in]current page.north west) rectangle (current page.south east);
+\end{tikzpicture}%
+\vspace*{0.8in}
+
+\hspace*{1in}\begin{minipage}[t]{46in}
+  {\fontsize{36}{44}\selectfont\bfseries\color{skyblue}IFT6162 \textbar\ FALL 2026 FINAL PROJECT\par}
+  \vspace{0.35in}
+  {\fontsize{120}{136}\selectfont\bfseries\color{white}Can parked EVs shave Québec's electricity peak?\par}
+  \vspace{0.35in}
+  {\fontsize{52}{62}\selectfont\color{white}At a 70\,\% reserve, the MPC lowered the peak on 2 of 7 days. Its best daily reduction was 124.28\,kW.\par}
+\end{minipage}
+
+\vspace{1.6in}
+
+% ---------------- Three columns ----------------
+\hspace*{1in}%
+% ===== Left column =====
+\begin{minipage}[t]{12in}
+  \heading{THE PROBLEM}{Québec peaks twice a day}
+  \includegraphics[width=\linewidth]{figures/fig1_demand_week.pdf}
+  \figcap{Hydro-Québec demand, test week of Feb 9--15, 2019. The dot marks each day's highest hour.}
+
+  \vspace{1.3in}
+  \heading{THE SETUP}{20 home EVs, one controller}
+  \begin{center}
+  \begin{tikzpicture}[
+      box/.style={draw=mpcblue!45, line width=3pt, rounded corners=12pt,
+                  minimum width=5in, minimum height=2in, inner sep=0.2in,
+                  font=\fontsize{28}{35}\selectfont\color{ink}},
+      ctrl/.style={box, fill=skyblue!18},
+      plant/.style={box, fill=lightgray},
+      arrow/.style={-{Stealth[length=0.4in]}, line width=4.5pt, draw=mpcblue},
+      lbl/.style={font=\fontsize{28}{30}\selectfont\color{mpcblue}}]
+    \node[ctrl]  (forecast) at (0, 0)
+         {\iconlabel{chart-line}{Demand forecast}{from past days}{3.3in}};
+    \node[plant] (dist)     at (6.6in, 0)
+         {\iconpairlabel{car-side}{home}{Disturbances}{car trips, home load, solar}{3.3in}};
+    \node[ctrl]  (control)  at (0, -3in)
+         {\iconlabel{brain}{Controller}{MPC or learned policy}{3.3in}};
+    \node[plant] (fleet)    at (6.6in, -3in)
+         {\iconlabel{charging-station}{20 home EVs}{two-way chargers}{3.3in}};
+    \node[box, fill=white, minimum width=0in, minimum height=1.6in] (state) at (2.6in, -5.6in)
+         {\iconlabel{sync-alt}{State feedback}{every 15 min}{3in}};
+    \node[box, fill=white, draw=mpcblue, dashed, minimum width=11.5in, minimum height=1.6in]
+         (limits) at (3.3in, -8.1in)
+         {\iconlabel{shield-alt}{Operating constraints}{70\,\% battery reserve, charger rating, transformer limit}{9.4in}};
+    \draw[arrow] (forecast) -- (control);
+    \draw[arrow] (dist) -- (fleet);
+    \draw[arrow] (control) -- node[above, lbl] {\faIcon{bolt}\,kW} (fleet);
+    \draw[arrow] ([xshift=-0.9in]fleet.south) |- (state.east);
+    \draw[arrow] (state.west) -| (control.south);
+    \draw[arrow, dashed] ([xshift=1.7in]limits.north -| fleet.south) -- ([xshift=1.7in]fleet.south);
+  \end{tikzpicture}
+  \end{center}
+  \figcap{\textbf{Online MPC} plans the next 24 h and re-plans every 15 minutes.
+  A \textbf{random forest} and a \textbf{neural net} learn to copy it.}
+\end{minipage}%
+\hspace{1in}%
+% ===== Middle column =====
+\begin{minipage}[t]{20in}
+  \heading{KEY RESULT}{Timing is everything}
+  \includegraphics[width=\linewidth]{figures/fig3_hit_and_miss.pdf}
+  \figcap{Same 20 cars, Online MPC (Reference). On Feb 9 they export right at the 07:00 peak.
+  On Feb 14 they charge during the peak and export one hour too late.}
+
+  \vspace{1.1in}
+  % Conclusion box
+  \begin{tikzpicture}
+    \node[fill=mpcblue, rounded corners=24pt, inner sep=0.8in, text width=18.4in,
+          font=\fontsize{44}{58}\selectfont\color{white}] {%
+      {\fontsize{60}{70}\selectfont\bfseries Conclusion\par}\vspace{0.4in}
+      \textbf{1.}\ When the forecast caught the peak hour, 20 home EVs cut it by up to \textbf{124\,kW}.\par\vspace{0.3in}
+      \textbf{2.}\ When it missed, recharging made a new peak: the MPC lowered the peak on \textbf{2 of 7} days and raised it on \textbf{4}.\par\vspace{0.3in}
+      \textbf{3.}\ A random forest copied the MPC well, a neural net did not, and every car kept its reserve.};
+  \end{tikzpicture}
+\end{minipage}%
+\hspace{1in}%
+% ===== Right column =====
+\begin{minipage}[t]{12in}
+  \heading{RESULTS}{Controller performance}
+  \includegraphics[width=\linewidth]{figures/fig4_daily_peak.pdf}
+  \figcap{Change in each day's peak, 70\,\% reserve. Above zero is better.}
+
+  \vspace{1.3in}
+  \heading{DRIVER RESERVE}{Keeping more battery earns less}
+  \includegraphics[width=\linewidth]{figures/fig5_reserve.pdf}
+  \figcap{Peak results barely change with the reserve. Earnings use EV2Gym's simulated tariffs in C\$, not a Québec bill.}
+\end{minipage}
+
+% ---------------- Footer ----------------
+\vfill
+\hspace*{1in}\begin{minipage}[c]{40in}
+  {\fontsize{30}{40}\selectfont\color{ink}
+  \textbf{Data:} Hydro-Québec historical demand \;·\; \textbf{Simulator:} EV2Gym (Orfanoudakis et al., 2025) \;·\; 20 ports, one 100\,kW transformer, seed 123\par
+  \vspace{0.15in}
+  \color{muted}Code: github.com/ElTogo/IFT6162\_Projet \;·\; Interactive results: eltogo.github.io/IFT6162\_Projet\par}
+\end{minipage}%
+\hfill
+\begin{minipage}[c]{2in}
+  \includegraphics[width=\linewidth]{../assets/project-qr.png}
+\end{minipage}\hspace*{1in}
+\vspace*{0.4in}
+\end{document}

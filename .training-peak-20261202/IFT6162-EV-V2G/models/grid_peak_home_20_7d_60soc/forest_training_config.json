@@ -1,0 +1,72 @@
+{
+  "model": "random_forest",
+  "sklearn_version": "1.9.1",
+  "observation_size": 399,
+  "action_size": 20,
+  "parameters": {
+    "bootstrap": true,
+    "ccp_alpha": 0.0,
+    "criterion": "squared_error",
+    "max_depth": 6,
+    "max_features": 0.5,
+    "max_leaf_nodes": null,
+    "max_samples": null,
+    "min_impurity_decrease": 0.0,
+    "min_samples_leaf": 3,
+    "min_samples_split": 2,
+    "min_weight_fraction_leaf": 0.0,
+    "monotonic_cst": null,
+    "n_estimators": 100,
+    "n_jobs": 1,
+    "oob_score": false,
+    "random_state": 42,
+    "verbose": 0,
+    "warm_start": false
+  },
+  "candidates": [
+    {
+      "max_depth": 6,
+      "validation_mse": 0.00902745963323729
+    },
+    {
+      "max_depth": 12,
+      "validation_mse": 0.009138153426959469
+    },
+    {
+      "max_depth": null,
+      "validation_mse": 0.009150590273148603
+    }
+  ],
+  "best_validation_mse": 0.00902745963323729,
+  "train": {
+    "path": "C:\\Users\\aaaa\\OneDrive\\Ecole\\2026-3\\IFT6162\\IFT6162_Projet\\.training-peak-20261202\\IFT6162-EV-V2G\\data\\grid_peak_home_20_7d_60soc\\train\\mpc.npz",
+    "sha256": "d5733a9e1f137311a5a9eab4e3c6cbc98ac0a0de71b4a2a6e6cc2ef4483a87d2",
+    "rows": 1344,
+    "episode_ids": [
+      "hydro_quebec_110",
+      "hydro_quebec_111"
+    ],
+    "scenarios": [
+      "hydro_quebec_grid_peak_home_2022-05-11",
+      "hydro_quebec_grid_peak_home_2023-03-26"
+    ],
+    "seeds": [
+      110,
+      111
+    ]
+  },
+  "validation": {
+    "path": "C:\\Users\\aaaa\\OneDrive\\Ecole\\2026-3\\IFT6162\\IFT6162_Projet\\.training-peak-20261202\\IFT6162-EV-V2G\\data\\grid_peak_home_20_7d_60soc\\val\\mpc.npz",
+    "sha256": "d7d4650c5cafd79992622f0c13be954292d82c43b9c28a7f35715d2c04289ead",
+    "rows": 672,
+    "episode_ids": [
+      "hydro_quebec_118"
+    ],
+    "scenarios": [
+      "hydro_quebec_grid_peak_home_2021-09-28"
+    ],
+    "seeds": [
+      118
+    ]
+  }
+}
