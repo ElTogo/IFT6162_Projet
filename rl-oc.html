@@ -21,7 +21,7 @@
 <p>Let <i>p</i> be the signed power in kW at a connected port and <i>e</i> its battery energy in kWh. With unit efficiency and a quarter-hour step, the battery dynamics are</p>
 <figure class="equation"><figcaption>Battery energy after 15 minutes</figcaption><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><msub><mi>e</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><msub><mi>e</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub><mo>+</mo><mn>0.25</mn><msub><mi>p</mi><mrow><mi>i</mi><mo>,</mo><mi>k</mi></mrow></msub></math></figure>
 <p>Each session starts at measured energy. The optimizer respects battery capacity, the driver’s reserve, charger and vehicle power limits, and the shared transformer’s import and export headroom after local load. The departure requirement equals the reserve. Separate experiments use reserves of 50%, 60%, 70% and 80%.</p>
-<h3>Poster MPC objective</h3>
+<h3>MPC objective</h3>
 <p>At each decision, the controller minimizes the highest predicted provincial demand over the remaining horizon, with a small cost for energy moved through the batteries. Let B be the maximum baseline forecast over that horizon and D̂<sub>k</sub> the baseline forecast at interval k, both in kW.</p>
 <figure class="equation objective-equation"><figcaption>Peak relative to forecast baseline, plus battery throughput</figcaption>
 <math display="block" aria-label="Minimize over charger powers p and peak offset z: z plus 0.01 times delta t times the sum of absolute charger powers." xmlns="http://www.w3.org/1998/Math/MathML">
